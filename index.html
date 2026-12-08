@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>
+<title>공유 ESS 복합 제어</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* 장면형 발표: 한 화면에 장면 하나, 들어오면 시뮬레이션이 자동 재생. 기존 | 개선을 나란히 같은 축으로 보여 차이를 느끼게 함 */
+:root {
+  --bg: #ffffff; --panel: #f3f5f8; --panel-2: #e7ebf1; --ink: #15181e; --muted: #5b6472; --line: #dbe0e7;
+  --navy: #3d5d94; --navy-soft: #c9d5ea; --red: #b0323d; --red-soft: #f4d7da; --green: #2b7b57; --green-soft: #d3eadf;
+  --gray: #b7bfca; --gray-2: #e6eaf0;
+  --font: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15.5px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; overflow: hidden; }
+.deck { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.stage { overflow-y: auto; overflow-x: hidden; position: relative; }
+.scene { max-width: 1200px; min-height: 100%; margin: 0 auto; padding-block: 30px 24px; padding-left: max(32px, env(safe-area-inset-left, 0px)); padding-right: max(32px, env(safe-area-inset-right, 0px)); display: grid; gap: 18px; align-content: start; }
+.scene.in { animation: sceneIn .5s cubic-bezier(.2,.7,.2,1); }
+.scene.in-back { animation: sceneBack .5s cubic-bezier(.2,.7,.2,1); }
+@keyframes sceneIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+@keyframes sceneBack { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+.head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.chip { background: var(--navy); color: #fff; font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 6px; flex: none; }
+.head h1 { font-size: clamp(22px, 2.5vw, 30px); line-height: 1.3; margin: 0; text-wrap: balance; flex: 1; min-width: 0; }
+.replay-btn { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: var(--bg); color: var(--navy); border-radius: 99px; padding: 5px 14px; cursor: pointer; flex: none; }
+.key { background: var(--panel); border-radius: 12px; padding: 14px 20px; font-size: 17px; font-weight: 600; line-height: 1.55; }
+.key em { font-style: normal; color: var(--red); }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.side { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: grid; grid-template-rows: auto 1fr; min-width: 0; }
+.side > .lbl { padding: 9px 16px; font-weight: 700; font-size: 14.5px; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.side.before > .lbl { background: var(--red-soft); color: var(--red); }
+.side.after > .lbl { background: var(--green-soft); color: var(--green); }
+.side.neutral > .lbl { background: var(--panel); color: var(--navy); }
+.side > .body { padding: 12px 14px 12px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.big { font-family: var(--mono); font-weight: 600; font-size: clamp(22px, 2.4vw, 30px); line-height: 1.1; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.box { background: var(--panel); border-radius: 12px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.box.line { background: var(--bg); border: 1px solid var(--line); }
+.box h3 { font-size: 15.5px; margin: 0; color: var(--navy); }
+.box ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.box p, .box li { font-size: 14.5px; margin: 0; }
+.stat { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 4px; align-content: start; }
+.stat b { font-family: var(--mono); font-size: clamp(26px, 3vw, 38px); line-height: 1.1; color: var(--red); font-weight: 600; }
+.stat b.navy { color: var(--navy); }
+.stat span { font-weight: 600; font-size: 14.5px; }
+.stat small { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.muted { color: var(--muted); } .note { font-size: 12.5px; color: var(--muted); margin: 0; }
+.red { color: var(--red); } .navy { color: var(--navy); } .green { color: var(--green); }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+svg { width: 100%; height: auto; display: block; overflow: visible; }
+svg text { fill: var(--muted); font-family: var(--font); font-size: 12px; }
+svg text.v { fill: var(--ink); font-family: var(--mono); font-size: 12px; }
+svg text.lab { fill: var(--ink); font-size: 13px; }
+svg text.bold { font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
+.timeline { display: flex; gap: 6px; flex-wrap: wrap; }
+.timeline span { font-size: 13px; padding: 4px 12px; border-radius: 99px; background: var(--panel); color: var(--muted); transition: background .3s, color .3s; }
+.timeline span.on { background: var(--navy); color: #fff; font-weight: 600; }
+.verdict { border-radius: 10px; padding: 9px 12px; font-weight: 600; font-size: 14.5px; transition: opacity .3s; }
+.verdict.bad { background: var(--red-soft); color: var(--red); }
+.verdict.good { background: var(--green-soft); color: var(--green); }
+.flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.flow > div { background: var(--panel); padding: 13px 15px; display: grid; gap: 3px; }
+.flow > div:first-child { border-radius: 12px 0 0 12px; } .flow > div:last-child { border-radius: 0 12px 12px 0; background: var(--navy); color: #fff; }
+.flow > div:last-child small { color: #e3eaf6; }
+.flow.f5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cells text { font-size: 11.5px; }
+.tg { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.tg .tgt { font-size: 13px; color: var(--muted); margin-right: 2px; }
+.tg button { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+.tg button.on { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 600; }
+.try { border: 1px dashed var(--navy-soft); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; }
+.try h3 { margin: 0; font-size: 14.5px; color: var(--navy); }
+.flow b { font-size: 14.5px; } .flow small { color: var(--muted); font-size: 13px; line-height: 1.45; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+th { color: var(--navy); font-size: 13px; } td.r, th.r { text-align: right; font-family: var(--mono); }
+.tw { overflow-x: auto; }
+.reveal { opacity: 1; }
+.slider { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+.slider input { width: min(360px, 70vw); accent-color: var(--red); }
+/* 하단 진행 */
+.bottom { border-top: 1px solid var(--line); background: var(--bg); padding: 10px max(24px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(24px, env(safe-area-inset-left, 0px)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center; }
+.navbtn { font: inherit; font-size: 15px; font-weight: 600; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 10px; padding: 8px 16px; cursor: pointer; white-space: nowrap; }
+.navbtn.next { background: var(--navy); color: #fff; border-color: var(--navy); }
+.navbtn:disabled { opacity: .35; cursor: default; }
+.chapters { display: flex; gap: 6px; min-width: 0; }
+.chap { flex: var(--n) 1 0; min-width: 0; display: grid; gap: 4px; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; text-align: left; }
+.chap .segs { display: flex; gap: 2px; }
+.chap .segs i { flex: 1; height: 5px; border-radius: 3px; background: var(--panel-2); transition: background .3s; }
+.chap .segs i.done { background: var(--navy-soft); } .chap .segs i.cur { background: var(--navy); }
+.chap small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chap.cur small { color: var(--ink); font-weight: 600; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+@media (max-width: 860px) {
+  .scene { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 18px 18px; }
+  .split, .grid2, .grid3, .grid4, .flow, .flow.f5 { grid-template-columns: minmax(0, 1fr); }
+  .flow > div, .flow > div:first-child, .flow > div:last-child { border-radius: 10px; }
+  .bottom { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  .chap small { display: none; } .navbtn { padding: 8px 12px; } .navbtn .t { display: none; }
+  .head h1 { flex-basis: 100%; order: 3; }
+}
+@media (prefers-reduced-motion: reduce) { .scene.in, .scene.in-back { animation: none; } }
+</style>
+
+<div class="deck">
+  <div class="stage" id="stage"><div class="scene" id="scene"></div></div>
+  <div class="bottom">
+    <button type="button" class="navbtn" id="prev" aria-label="이전 장면">‹ <span class="t">이전</span></button>
+    <nav class="chapters" id="chapters" aria-label="챕터 진행"></nav>
+    <button type="button" class="navbtn next" id="next" aria-label="다음 장면"><span class="t">다음</span> ›</button>
+  </div>
+</div>
+
+<script>
+const PEAKS = {"A":{"2013-01":6417,"2013-02":6998,"2013-03":6479,"2013-04":5956,"2013-05":6245,"2013-06":6422,"2013-07":7306,"2013-08":6907,"2013-09":6652,"2013-10":7559,"2013-11":6331,"2013-12":6354,"2014-01":7130,"2014-02":6985,"2014-03":6174,"2014-04":6574,"2014-05":7301,"2014-06":6422,"2014-07":7392,"2014-08":7626,"2014-09":7599,"2014-10":7328,"2014-11":5973,"2014-12":7790},"B":{"2013-01":2734,"2013-02":2554,"2013-03":2165,"2013-04":2059,"2013-05":2037,"2013-06":2042,"2013-07":2128,"2013-08":2709,"2013-09":2019,"2013-10":2155,"2013-11":2246,"2013-12":2517,"2014-01":2631,"2014-02":2146,"2014-03":2199,"2014-04":1993,"2014-05":1939,"2014-06":2094,"2014-07":2530,"2014-08":2142,"2014-09":2338,"2014-10":1982,"2014-11":2029,"2014-12":2184},"C":{"2013-01":15504,"2013-02":13980,"2013-03":14057,"2013-04":13434,"2013-05":14983,"2013-06":16190,"2013-07":17187,"2013-08":19502,"2013-09":14957,"2013-10":13671,"2013-11":15454,"2013-12":16195,"2014-01":16286,"2014-02":15915,"2014-03":15159,"2014-04":13111,"2014-05":15577,"2014-06":15775,"2014-07":17291,"2014-08":18169,"2014-09":15012,"2014-10":15499,"2014-11":14559,"2014-12":15164}};
+const DAY = {"base":[{"h":0,"band":0,"rate":123.0,"act":[1951,1959,4207],"grid":[1974,1978,5329],"pred":[3681],"forced":[414,412,1964],"q":[[0,1964],[1,1335],[2,912]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-1.434},{"h":1,"band":0,"rate":123.0,"act":[1964,1998,4275],"grid":[1987,2008,4755],"pred":[3872],"forced":[416,409,1335],"q":[[0,1335],[1,912],[2,841]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-0.63},{"h":2,"band":0,"rate":123.0,"act":[1968,1892,4238],"grid":[1991,1900,4302],"pred":[4068],"forced":[417,386,912],"q":[[0,912],[1,841],[2,855]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-0.117},{"h":3,"band":0,"rate":123.0,"act":[1993,1977,4287],"grid":[1985,1974,4271],"pred":[4072],"forced":[390,392,841],"q":[[0,841],[1,855],[2,848]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":0.035},{"h":4,"band":0,"rate":123.0,"act":[2018,1984,4739],"grid":[2814,2781,6542],"pred":[5239],"forced":[393,400,855],"q":[[0,855],[1,848],[2,857]],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-4.177},{"h":5,"band":0,"rate":123.0,"act":[2107,1866,7737],"grid":[2495,2239,8494],"pred":[7321],"forced":[0,0,0],"q":[[1,757]],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-1.868},{"h":6,"band":0,"rate":123.0,"act":[2313,2006,11431],"grid":[2313,2010,11431],"pred":[11391],"forced":[0,4,0],"q":[],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-0.005},{"h":7,"band":0,"rate":123.0,"act":[3272,2041,13044],"grid":[3272,2041,13044],"pred":[13736],"forced":[0,0,0],"q":[],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-0.0},{"h":8,"band":1,"rate":164.0,"act":[4510,2201,14239],"grid":[4510,2201,14239],"pred":[13672],"forced":[0,0,0],"q":[],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-0.0},{"h":9,"band":2,"rate":204.6,"act":[5525,2199,13684],"grid":[4420,1760,10947],"pred":[13882],"forced":[0,0,0],"q":[],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":8.76},{"h":10,"band":2,"rate":204.6,"act":[6015,2198,14506],"grid":[4705,1759,11604],"pred":[13437],"forced":[0,0,0],"q":[[2,2737]],"chosen":{"level":-0.5,"defer":[true,true,true]},"exec":{"level":-0.5,"defer":[true,true,true]},"clip":true,"rw":9.373},{"h":11,"band":2,"rate":204.6,"act":[6221,2107,14516],"grid":[4977,1686,11613],"pred":[13823],"forced":[0,0,0],"q":[[1,2737],[2,2901]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":9.348},{"h":12,"band":1,"rate":164.0,"act":[5517,2103,12765],"grid":[5519,2122,12949],"pred":[13570],"forced":[1105,440,2737],"q":[[0,2737],[1,2901],[2,2903]],"chosen":{"level":-1.0,"defer":[false,true,false]},"exec":{"level":-1.0,"defer":[true,true,true]},"clip":true,"rw":-0.436},{"h":13,"band":1,"rate":164.0,"act":[5808,2049,12614],"grid":[5850,2079,12992],"pred":[13629],"forced":[1203,440,2901],"q":[[0,2901],[1,2903],[2,2553]],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-0.737},{"h":14,"band":1,"rate":164.0,"act":[5625,2048,13769],"grid":[5744,2060,13918],"pred":[13323],"forced":[1244,421,2903],"q":[[0,2903],[1,2553],[2,2523]],"chosen":{"level":-1.0,"defer":[false,true,false]},"exec":{"level":-1.0,"defer":[true,true,true]},"clip":true,"rw":-0.56},{"h":15,"band":1,"rate":164.0,"act":[5649,2063,12768],"grid":[5623,2071,12768],"pred":[13591],"forced":[1103,421,2553],"q":[[0,2553],[1,2523],[2,2754]],"chosen":{"level":-0.5,"defer":[true,false,false]},"exec":{"level":-0.5,"defer":[true,true,true]},"clip":true,"rw":-0.069},{"h":16,"band":2,"rate":204.6,"act":[5602,2085,15214],"grid":[5643,2078,20780],"pred":[13104],"forced":[1162,410,2523],"q":[[0,2523],[1,2754],[2,2554]],"chosen":{"level":-0.5,"defer":[true,false,false]},"exec":{"level":-0.5,"defer":[true,true,false]},"clip":true,"rw":-755.749},{"h":17,"band":2,"rate":204.6,"act":[4883,2189,15963],"grid":[5031,2161,12770],"pred":[14526],"forced":[1125,410,0],"q":[[1,2265]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":6.286},{"h":18,"band":2,"rate":204.6,"act":[3037,2172,15252],"grid":[3559,2151,14467],"pred":[14945],"forced":[1130,413,2265],"q":[[0,2265],[2,3193]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":0.584},{"h":19,"band":1,"rate":164.0,"act":[2184,2128,14513],"grid":[2868,2119,11610],"pred":[14136],"forced":[1120,417,0],"q":[[1,3193],[2,3050]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":3.653},{"h":20,"band":1,"rate":164.0,"act":[2009,2102,13486],"grid":[2583,2119,13981],"pred":[13312],"forced":[977,438,3193],"q":[[0,3193],[1,3050],[2,2903]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-1.784},{"h":21,"band":1,"rate":164.0,"act":[1988,2087,11486],"grid":[2198,2104,12239],"pred":[10795],"forced":[607,434,3050],"q":[[0,3050],[1,2903],[2,2697]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-1.607},{"h":22,"band":0,"rate":123.0,"act":[1966,2058,7021],"grid":[2796,2895,11328],"pred":[7298],"forced":[437,426,2903],"q":[[0,2903],[1,2697],[2,2297]],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-7.348},{"h":23,"band":0,"rate":123.0,"act":[2089,1997,4423],"grid":[2496,2405,6601],"pred":[4600],"forced":[9,9,1293],"q":[[0,1293],[1,2297]],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-3.68}],"uplift":[{"h":0,"band":0,"rate":123.0,"act":[1951,1959,4207],"grid":[1974,1978,5329],"pred":[3681],"forced":[414,412,1964],"q":[[0,1964],[1,1335],[2,912]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-1.434},{"h":1,"band":0,"rate":123.0,"act":[1964,1998,4275],"grid":[1987,2008,4755],"pred":[3872],"forced":[416,409,1335],"q":[[0,1335],[1,912],[2,841]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-0.63},{"h":2,"band":0,"rate":123.0,"act":[1968,1892,4238],"grid":[1991,1900,4302],"pred":[4068],"forced":[417,386,912],"q":[[0,912],[1,841],[2,855]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-0.117},{"h":3,"band":0,"rate":123.0,"act":[1993,1977,4287],"grid":[1985,1974,4271],"pred":[4072],"forced":[390,392,841],"q":[[0,841],[1,855],[2,848]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":0.035},{"h":4,"band":0,"rate":123.0,"act":[2018,1984,4739],"grid":[2814,2781,6542],"pred":[5239],"forced":[393,400,855],"q":[[0,855],[1,848],[2,857]],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-4.177},{"h":5,"band":0,"rate":123.0,"act":[2107,1866,7737],"grid":[2495,2239,8494],"pred":[7321],"forced":[0,0,0],"q":[[1,757]],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-1.868},{"h":6,"band":0,"rate":123.0,"act":[2313,2006,11431],"grid":[2313,2010,11431],"pred":[11391],"forced":[0,4,0],"q":[],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-0.005},{"h":7,"band":0,"rate":123.0,"act":[3272,2041,13044],"grid":[3272,2041,13044],"pred":[13736],"forced":[0,0,0],"q":[],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-0.0},{"h":8,"band":1,"rate":164.0,"act":[4510,2201,14239],"grid":[4510,2201,14239],"pred":[13672],"forced":[0,0,0],"q":[],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[false,false,false]},"clip":false,"rw":-0.0},{"h":9,"band":2,"rate":204.6,"act":[5525,2199,13684],"grid":[4420,1760,10947],"pred":[13882],"forced":[0,0,0],"q":[],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":8.76},{"h":10,"band":2,"rate":204.6,"act":[6015,2198,14506],"grid":[4812,1759,11604],"pred":[13437],"forced":[0,0,0],"q":[[2,2737]],"chosen":{"level":-0.5,"defer":[true,true,true]},"exec":{"level":-0.5,"defer":[true,true,true]},"clip":true,"rw":9.197},{"h":11,"band":2,"rate":204.6,"act":[6221,2107,14516],"grid":[4977,1686,11613],"pred":[13823],"forced":[0,0,0],"q":[[1,2737],[2,2901]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":9.348},{"h":12,"band":1,"rate":164.0,"act":[5517,2103,12765],"grid":[5519,2122,12949],"pred":[13570],"forced":[1105,440,2737],"q":[[0,2737],[1,2901],[2,2903]],"chosen":{"level":-1.0,"defer":[false,true,false]},"exec":{"level":-1.0,"defer":[true,true,true]},"clip":true,"rw":-0.436},{"h":13,"band":1,"rate":164.0,"act":[5808,2049,12614],"grid":[5850,2079,12992],"pred":[13629],"forced":[1203,440,2901],"q":[[0,2901],[1,2903],[2,2553]],"chosen":{"level":0.0,"defer":[false,false,false]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-0.737},{"h":14,"band":1,"rate":164.0,"act":[5625,2048,13769],"grid":[5744,2060,13918],"pred":[13323],"forced":[1244,421,2903],"q":[[0,2903],[1,2553],[2,2523]],"chosen":{"level":-1.0,"defer":[false,true,false]},"exec":{"level":-1.0,"defer":[true,true,true]},"clip":true,"rw":-0.56},{"h":15,"band":1,"rate":164.0,"act":[5649,2063,12768],"grid":[5623,2071,12768],"pred":[13591],"forced":[1103,421,2553],"q":[[0,2553],[1,2523],[2,2754]],"chosen":{"level":-0.5,"defer":[true,false,false]},"exec":{"level":-0.5,"defer":[true,true,true]},"clip":true,"rw":-0.069},{"h":16,"band":2,"rate":204.6,"act":[5602,2085,15214],"grid":[5643,2078,14694],"pred":[13104],"forced":[1162,410,2523],"q":[[0,2523],[1,2754],[2,2554]],"chosen":{"level":-0.5,"defer":[true,false,false]},"exec":{"level":-0.5,"defer":[true,true,true]},"clip":true,"rw":0.894},{"h":17,"band":2,"rate":204.6,"act":[4883,2189,15963],"grid":[5031,2161,15524],"pred":[14526],"forced":[1125,410,2754],"q":[[0,2754],[1,2554],[2,3043]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":0.652},{"h":18,"band":2,"rate":204.6,"act":[3037,2172,15252],"grid":[3559,2151,14756],"pred":[14945],"forced":[1130,413,2554],"q":[[0,2554],[1,3043],[2,3193]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-0.008},{"h":19,"band":1,"rate":164.0,"act":[2184,2128,14513],"grid":[2868,2119,14653],"pred":[14136],"forced":[1120,417,3043],"q":[[0,3043],[1,3193],[2,3050]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-1.337},{"h":20,"band":1,"rate":164.0,"act":[2009,2102,13486],"grid":[2583,2119,13981],"pred":[13312],"forced":[977,438,3193],"q":[[0,3193],[1,3050],[2,2903]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-1.784},{"h":21,"band":1,"rate":164.0,"act":[1988,2087,11486],"grid":[2198,2104,12239],"pred":[10795],"forced":[607,434,3050],"q":[[0,3050],[1,2903],[2,2697]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-1.607},{"h":22,"band":0,"rate":123.0,"act":[1966,2058,7021],"grid":[2009,2072,8520],"pred":[7298],"forced":[437,426,2903],"q":[[0,2903],[1,2697],[2,2297]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-1.914},{"h":23,"band":0,"rate":123.0,"act":[2089,1997,4423],"grid":[2073,2018,6236],"pred":[4600],"forced":[402,420,2697],"q":[[0,2697],[1,2297],[2,1404]],"chosen":{"level":0.0,"defer":[true,true,true]},"exec":{"level":0.0,"defer":[true,true,true]},"clip":false,"rw":-2.235}]};
+const D = {"res":{"test_base":{"delay":{"seeds":[0.8701,1.0119,1.1545,0.8448,1.1602],"ens":1.0079,"dem":1525,"clip":0.0},"ess":{"seeds":[0.0436,0.0562,0.0679,0.0596,0.0593],"ens":0.0591,"dem":-110,"clip":189.6},"equal":{"seeds":[1.0006,0.9276,0.8284,1.008,1.0109],"ens":1.0408,"dem":2158,"clip":1038.2},"dynamic":{"seeds":[1.0455,0.9749,0.9984,1.0023,0.9292],"ens":1.0845,"dem":1773,"clip":909.8},"private":{"seeds":[0.7523,1.1365,1.0351,1.1485,0.275],"ens":1.0596,"dem":3282,"clip":1035.0},"r_delay":0.738,"r_ess":0.0587,"r_shared":0.8038,"r_private":0.7967},"test_uplift":{"delay":{"seeds":[0.997,1.1479,1.1725,1.2509,1.1391],"ens":1.2453,"dem":-1263,"clip":0.0},"ess":{"seeds":[0.0376,0.0504,0.0622,0.054,0.0536],"ens":0.0531,"dem":-204,"clip":196.6},"equal":{"seeds":[1.1948,1.0894,0.9813,1.2474,1.3064],"ens":1.182,"dem":-1327,"clip":1100.6},"dynamic":{"seeds":[1.0809,1.11,1.1211,1.2303,1.0818],"ens":1.1994,"dem":-935,"clip":901.2},"private":{"seeds":[1.1742,1.1357,1.1658,1.1242,1.0842],"ens":1.1759,"dem":-937,"clip":1081.6},"r_delay":0.738,"r_ess":0.0587,"r_shared":0.8038,"r_private":0.7967},"validation_base":{"delay":{"seeds":[0.5127,1.0186,1.0052,0.9734,0.3488],"ens":1.0342,"dem":2098,"clip":0.0},"ess":{"seeds":[0.0164,0.0148,0.0398,0.0242,0.0258],"ens":0.0185,"dem":0,"clip":105.2},"equal":{"seeds":[0.9443,0.9982,0.2935,0.2932,0.9979],"ens":1.029,"dem":2552,"clip":1017.0},"dynamic":{"seeds":[0.9386,0.3398,0.9999,1.0137,0.9537],"ens":0.975,"dem":1392,"clip":881.8},"private":{"seeds":[1.0069,1.0118,1.0364,1.0081,1.0415],"ens":1.038,"dem":0,"clip":1121.6},"r_delay":0.5314,"r_ess":0.0174,"r_shared":0.656,"r_private":0.5845},"validation_uplift":{"delay":{"seeds":[0.9028,0.9856,0.9775,0.943,0.9833],"ens":1.0016,"dem":0,"clip":0.0},"ess":{"seeds":[0.0167,0.0139,0.0398,0.0242,0.0258],"ens":0.0185,"dem":0,"clip":121.8},"equal":{"seeds":[0.9046,0.9639,0.9326,0.9318,0.9631],"ens":0.9901,"dem":0,"clip":998.6},"dynamic":{"seeds":[0.9515,0.9511,0.9579,0.9596,0.9111],"ens":1.0058,"dem":0,"clip":843.0},"private":{"seeds":[0.9639,0.9596,1.0016,0.9638,0.9889],"ens":1.0135,"dem":0,"clip":1124.2},"r_delay":0.5314,"r_ess":0.0174,"r_shared":0.656,"r_private":0.5845}},"carry":{"base":{"delay":[1.008,-1.251],"ess":[0.057,0.255],"equal":[0.955,-1.928],"dynamic":[0.99,-1.692],"private":[0.869,-1.46],"rule":[0.804,0.221]},"uplift":{"delay":[1.141,1.001],"ess":[0.052,0.249],"equal":[1.164,1.078],"dynamic":[1.125,0.853],"private":[1.137,0.97],"rule":[0.804,0.221]}},"rob":[{"label":"원래 조건","rule":0.804,"delay":[0.338,0.092],"equal":[0.36,0.13],"dynamic":[0.321,0.062],"private":[0.333,0.036]},{"label":"수요 +10%","rule":0.806,"delay":[0.493,0.129],"equal":[0.576,0.204],"dynamic":[0.603,0.091],"private":[0.488,0.054]},{"label":"수요 −10%","rule":0.854,"delay":[0.188,0.096],"equal":[0.233,0.066],"dynamic":[0.212,0.05],"private":[0.268,0.029]},{"label":"ESS 왕복 효율 0.85","rule":0.779,"delay":[0.362,0.092],"equal":[0.373,0.128],"dynamic":[0.332,0.063],"private":[0.343,0.032]},{"label":"ESS 왕복 효율 0.95","rule":0.824,"delay":[0.318,0.092],"equal":[0.352,0.131],"dynamic":[0.314,0.061],"private":[0.322,0.034]},{"label":"ESS 용량 80%","rule":0.775,"delay":[0.367,0.092],"equal":[0.385,0.128],"dynamic":[0.349,0.06],"private":[0.355,0.045]},{"label":"중간·최대부하 단가 +10%","rule":0.977,"delay":[0.333,0.079],"equal":[0.325,0.051],"dynamic":[0.386,0.179],"private":[0.291,0.055]},{"label":"중간·최대부하 단가 −10%","rule":0.608,"delay":[0.364,0.065],"equal":[0.311,0.207],"dynamic":[0.313,0.068],"private":[0.328,0.115]},{"label":"예측 오차 1.5배","rule":0.719,"delay":[-0.889,0.818],"equal":[-0.65,0.839],"dynamic":[-0.19,0.072],"private":[-0.259,0.27]}],"coal":{"A":[2669,1987,2132,2006,1966],"AB":[4005,3800,3098,3220,2854],"ABC":[11109,11408,11522,12644,11118],"AC":[10202,9210,11326,10662,9957],"B":[1399,1345,1474,1430,1482],"BC":[9203,9639,8836,9205,8786],"C":[8000,8340,8375,8118,7694]},"shap":{"A":{"alone":2152,"alone_se":132,"phi":2215,"phi_se":137,"met":4476,"met_se":211},"B":{"alone":1426,"alone_se":25,"phi":1283,"phi_se":160,"met":1079,"met_se":74},"C":{"alone":8105,"alone_se":124,"phi":8061,"phi_se":143,"met":6006,"met_se":178}}};
+const CV = {"clip05":[[183.2,193.2,193.7,209.1,217.5,217.6,211.3,263.1,301.4,298.5,281.4,288.9,264.8,267.9,264.9,285.7,292.6,263.6,271.9,257.7,268.3,280.5,278.8,262.1,262.8,265.9,290.9,260.5,271.2,272.4],[1.3,1.2,3.4,2.8,6.1,5.8,12.9,8.1,14.9,38.2,38.6,14.3,27.0,15.4,19.0,21.9,26.5,59.4,51.1,35.1,28.0,39.4,38.4,56.6,46.1,34.4,20.6,37.0,55.4,43.1]],"clip10":[[183.7,190.7,186.9,194.0,200.0,194.4,199.5,224.1,240.2,234.3,212.8,198.4,193.9,186.5,190.9,190.1,182.5,181.5,165.0,160.5,164.0,177.2,176.8,167.6,157.7,163.1,170.5,156.1,153.5,152.5],[1.3,2.0,2.7,6.2,6.9,9.0,21.2,15.5,18.0,22.7,6.7,13.0,11.1,12.0,7.7,35.7,30.6,27.8,23.3,16.5,18.6,11.9,12.9,27.9,20.2,16.5,12.9,14.0,21.6,24.6]],"val":{"steps":[0,8784,17544,26328,35088,43872,52632,61416,70176,78960,87720,96504,105264,114048,122808,131592,140352,149136,157896,166680,175440,184224,192984,201768,210528,219312,228072,236856,245616,254400,263160,271944,280704,289488,298248,307032,315792,324576,333336,342120,350880,359664,368424,377208,385968,394752,403512,412296,421056,429840,438600,447384,456144,464928,473688,482472,491232,500016,508776,517560,526320],"m":[-0.316,-0.037,0.033,0.185,0.185,-0.189,-0.22,0.246,0.529,0.451,0.394,0.128,0.037,0.17,-0.052,0.152,0.267,0.335,0.143,0.197,0.535,0.212,0.373,0.396,0.198,0.27,0.418,0.344,0.243,0.158,0.374,0.46,0.417,0.272,0.354,0.493,0.591,0.449,0.366,0.484,0.414,0.559,0.643,0.583,0.465,0.534,0.186,0.288,0.491,0.406,0.62,0.791,0.723,0.614,0.664,0.667,0.742,0.727,0.618,0.662,0.489],"s":[0.627,0.144,0.023,0.105,0.406,0.523,0.41,0.353,0.159,0.134,0.269,0.211,0.081,0.197,0.424,0.34,0.297,0.218,0.534,0.352,0.096,0.226,0.384,0.382,0.229,0.387,0.247,0.399,0.324,0.35,0.313,0.326,0.264,0.284,0.274,0.105,0.116,0.152,0.329,0.28,0.602,0.066,0.189,0.309,0.14,0.268,0.698,0.624,0.293,0.339,0.09,0.147,0.146,0.272,0.193,0.221,0.061,0.26,0.153,0.261,0.191],"best":[0.916,0.952,0.955,0.956,0.932]}};
+const NS = "http://www.w3.org/2000/svg";
+const K = { navy: "#3d5d94", navySoft: "#c9d5ea", red: "#b0323d", redSoft: "#f4d7da", green: "#2b7b57", gray: "#b7bfca", gray2: "#e6eaf0", ink: "#15181e", muted: "#5b6472", line: "#dbe0e7", off: "#f6f7f9", mid: "#edf1f7", on: "#f9e9eb" };
+const RM = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const fmt = (v, d = 0) => Number(v).toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const won = (v) => { const m = Math.round(v / 1e4); if (Math.abs(m) >= 10000) { const e = Math.trunc(m / 10000), r = Math.abs(m % 10000); return `${e}억 ${fmt(r)}만 원`; } return `${fmt(m)}만 원`; };
+const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+const sdv = (a) => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = (t) => 1 - Math.pow(1 - t, 3);
+function el(tag, at, p) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (p) p.appendChild(e); return e; }
+function tx(p, x, y, s, at) { const t = el("text", Object.assign({ x, y }, at || {}), p); t.textContent = s; return t; }
+const svg = (w, h, label) => el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": label || "" });
+const $ = (id) => document.getElementById(id);
+const legend = (items) => `<div class="legend">${items.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("")}</div>`;
+
+// ── 애니메이션 도구: 장면이 바뀌면 진행 중인 애니메이션을 모두 멈춤
+let token = 0;
+const SLOW = 1.35, SLOW_WAIT = 1.15; // 움직임 속도 (클수록 느림)
+function tween(ms, fn) {
+  const my = token;
+  return new Promise((res) => {
+    if (RM || ms <= 0) { fn(1); return res(); }
+    const t0 = performance.now();
+    const step = (now) => {
+      if (my !== token) return; // 장면이 바뀌면 멈춤 (이후 코드 실행 안 함)
+      const t = Math.max(0, Math.min(1, (now - t0) / (ms * SLOW)));
+      fn(ease(t));
+      if (t < 1) requestAnimationFrame(step); else res();
+    };
+    requestAnimationFrame(step);
+  });
+}
+const wait = (ms) => new Promise((r) => { const my = token; if (RM) return r(); setTimeout(() => { if (my === token) r(); }, ms * SLOW_WAIT); });
+const alive = (my) => my === token;
+function count(node, from, to, ms, f) { return tween(ms, (t) => { node.textContent = f(lerp(from, to, t)); }); }
+
+// ── 공통 데이터 계산
+const PM = new Set([12, 1, 2, 7, 8, 9]), BASIC = 8320, FLOOR = 19501.91, REF = FLOOR * 0.95;
+const mk = (y, m) => `${y}-${String(m).padStart(2, "0")}`;
+const sh = (y, m, d) => { let mm = m + d, yy = y; while (mm <= 0) { mm += 12; yy--; } while (mm > 12) { mm -= 12; yy++; } return [yy, mm]; };
+const peakOf = (f, y, m, o) => { const k = mk(y, m); if (o && k in o) return o[k]; return k in PEAKS[f] ? PEAKS[f][k] : PEAKS[f][mk(y - 1, m)]; };
+function billing(f, y, m, o) { let b = peakOf(f, y, m, o); for (let d = 1; d <= 11; d++) { const [yy, mm] = sh(y, m, -d); if (PM.has(mm)) b = Math.max(b, peakOf(f, yy, mm, o)); } return b; }
+const POL = { delay: "작업 단독", ess: "ESS 단독", equal: "공유 고정", dynamic: "공유 동적", private: "개별 ESS" };
+
+// ── 재사용 차트: 정책별 가로 막대 (값을 바꾸면 부드럽게 이동)
+function policyBars(keys, opt) {
+  const W = opt.w || 560, L = opt.L || 96, R = opt.R || 120, rowH = opt.rowH || 46, H = keys.length * rowH + 30;
+  const s = svg(W, H, opt.label); const x = (v) => L + (W - L - R) * (v - opt.min) / (opt.max - opt.min);
+  (opt.ticks || []).forEach((t) => { el("line", { x1: x(t), x2: x(t), y1: 2, y2: H - 24, stroke: K.line }, s); tx(s, x(t), H - 8, `${fmt(t, 1)}`, { "text-anchor": "middle" }); });
+  const refLine = el("line", { y1: 0, y2: H - 24, stroke: K.ink, "stroke-dasharray": "4 3", "stroke-width": 1.3 }, s);
+  const refTxt = tx(s, 0, H - 8, "", { "text-anchor": "middle", style: "fill:" + K.ink + ";font-weight:600" });
+  const rows = keys.map((k, i) => {
+    const y = 6 + i * rowH, bh = rowH * 0.52, cy = y + bh / 2;
+    tx(s, L - 10, cy + 4, POL[k] || k, { "text-anchor": "end", class: "lab" });
+    const bar = el("rect", { x: x(Math.max(opt.min, 0)), y, height: bh, rx: 3, width: 0, fill: K.navy }, s);
+    const err = el("line", { y1: cy, y2: cy, stroke: K.ink, "stroke-width": 1.3 }, s);
+    const dots = [0, 1, 2, 3, 4].map((j) => el("circle", { cy: cy + (j - 2) * 2.4, r: 3, fill: K.ink, opacity: .7 }, s));
+    const val = tx(s, 0, cy + 4, "", { class: "v" });
+    return { bar, err, dots, val };
+  });
+  function set(state) { // state: {k: {m, s, seeds}}, ref, color
+    keys.forEach((k, i) => {
+      const r = rows[i], st = state.vals[k], z = x(Math.max(opt.min, 0));
+      r.bar.setAttribute("x", Math.min(z, x(st.m))); r.bar.setAttribute("width", Math.abs(x(st.m) - z)); r.bar.setAttribute("fill", st.color || state.color);
+      if (st.s != null) { r.err.setAttribute("x1", x(st.m - st.s)); r.err.setAttribute("x2", x(st.m + st.s)); r.err.style.display = ""; } else r.err.style.display = "none";
+      r.dots.forEach((d, j) => { if (st.seeds) { d.setAttribute("cx", x(st.seeds[j])); d.style.display = ""; } else d.style.display = "none"; });
+      const right = Math.max(x(st.m), st.s != null ? x(st.m + st.s) : 0, st.seeds ? x(Math.max(...st.seeds)) : 0);
+      r.val.setAttribute("x", right + 8); r.val.textContent = st.label;
+    });
+    if (state.ref != null) { refLine.setAttribute("x1", x(state.ref)); refLine.setAttribute("x2", x(state.ref)); refTxt.setAttribute("x", x(state.ref)); refTxt.textContent = state.refLabel; }
+  }
+  return { s, set };
+}
+function resState(key, color) {
+  const R = D.res[key], vals = {};
+  ["delay", "ess", "equal", "dynamic", "private"].forEach((k) => { const v = R[k].seeds; vals[k] = { m: mean(v), s: sdv(v), seeds: v, label: `${fmt(mean(v), 3)} ± ${fmt(sdv(v), 3)}%`, color: k === "delay" || k === "ess" ? K.gray : color }; });
+  return { vals, color, ref: R.r_shared, refLabel: `규칙 ${fmt(R.r_shared, 3)}%` };
+}
+function mixState(a, b, t) {
+  const vals = {};
+  for (const k in a.vals) { const A = a.vals[k], B = b.vals[k]; vals[k] = { m: lerp(A.m, B.m, t), s: lerp(A.s, B.s, t), seeds: A.seeds.map((v, j) => lerp(v, B.seeds[j], t)), label: t < 0.5 ? A.label : B.label, color: t < 0.5 ? A.color : B.color }; }
+  return { vals, ref: lerp(a.ref, b.ref, t), refLabel: t < 0.5 ? a.refLabel : b.refLabel };
+}
+
+// 직접 비교용 버튼 묶음 (누르면 onSel(i) 실행)
+function toggles(host, labels, cur, onSel, title) {
+  const w = document.createElement("div"); w.className = "tg";
+  w.innerHTML = (title ? `<span class="tgt">${title}</span>` : "") + labels.map((l, i) => `<button type="button" data-i="${i}" class="${i === cur ? "on" : ""}">${l}</button>`).join("");
+  let busy = false;
+  w.onclick = async (e) => { const b = e.target.closest("button"); if (!b || busy) return; w.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); busy = true; try { await onSel(+b.dataset.i); } finally { busy = false; } };
+  host.appendChild(w); return w;
+}
+// ── 장면 정의
+const CH = [{ n: "", name: "시작" }, { n: "1", name: "서론" }, { n: "2", name: "시스템 모델" }, { n: "3", name: "제안 기법" }, { n: "4", name: "시뮬레이션 결과" }, { n: "5", name: "결론" }, { n: "A", name: "부록" }];
+const S = [];
+const add = (ch, id, title, key, html, play) => S.push({ ch, id, title, key, html, play });
+
+// 0. 표지
+add(0, "title", "", "", `
+  <div style="display:grid;gap:18px;padding-top:6vh">
+    <div class="note" style="font-size:14px;font-weight:600;color:var(--navy);letter-spacing:.06em">강화학습 학기말 프로젝트 · 최종 발표</div>
+    <h1 style="font-size:clamp(30px,4.4vw,52px);line-height:1.2;margin:0;max-width:960px">이종 공장의 작업 시간 이동과 공유 ESS 복합 제어를 통한 전기요금 최소화</h1>
+    <p class="muted" style="font-size:17px;margin:0">부산 공장 A·B·C · 2012–2014 시간별 부하 · Dueling Double DQN + Peak Shield</p>
+    <div class="grid3" style="margin-top:18px">
+      <div class="stat"><b id="t1">1.16억 원</b><span>6개월 절감액 (공유 동적)</span><small>무제어 102.77억 원 대비 1.13–1.16%</small></div>
+      <div class="stat"><b id="t2">+0.32%p</b><span>규칙 기반보다 높음</span><small>네 정책 모두 5개 seed 전부, p < 0.01</small></div>
+      <div class="stat"><b class="navy" id="t3">−935만 원</b><span>기본요금 변화</span><small>기존 shield에서는 +1,773만 원</small></div>
+    </div>
+    <p class="muted" style="margin:0">교과목 강화학습 · 담당교수 김장겸 · 팀원 윤수영 · 이유화 · 최지은 · 신민하</p>
+    <p class="note">→ 키, 스페이스, 아래 <b>다음</b> 버튼으로 넘깁니다. 장면에 들어가면 시뮬레이션이 자동으로 재생되고, 점선 상자의 슬라이더와 버튼으로 값을 직접 바꿔 비교할 수 있습니다.</p>
+  </div>`, async () => {
+  await Promise.all([count($("t1"), 0, 1.156, 1400, (v) => `${v.toFixed(2)}억 원`), count($("t2"), 0, 0.321, 1400, (v) => `+${v.toFixed(2)}%p`), count($("t3"), 1773, -935, 1400, (v) => `${v > 0 ? "+" : "−"}${fmt(Math.abs(v))}만 원`)]);
+  $("t1").textContent = "1.16억 원"; $("t2").textContent = "+0.32%p";
+});
+
+// 0b. 발표 순서
+add(0, "agenda", "발표 순서", "", `<div style="display:grid;gap:10px" id="ag"></div>`, async () => {
+  const items = [["1", "서론", "연구 배경 · 선행연구 · 연구 질문"], ["2", "시스템 모델", "시스템 구조 · 요금 모델 검증 · 파라미터"], ["3", "제안 기법", "부하 예측 · MDP 설계 · 한 시간의 결정 · 알고리즘 · 비교 실험 설계"], ["4", "시뮬레이션 결과", "문제 → 원인 → 해결 → 최종 결과(RQ3) · 이월 · 제약 · RQ1·RQ2 · 배분 · 경제성 · 강건성"], ["5", "결론", "고찰 · 결론 · 한계와 향후 연구"]];
+  const ag = $("ag");
+  ag.innerHTML = items.map(([n, a, b]) => `<div style="display:grid;grid-template-columns:64px 220px minmax(0,1fr);gap:14px;align-items:center;background:var(--panel);border-radius:12px;padding:14px 18px"><b class="num" style="font-size:28px;color:var(--navy)">0${n}</b><b style="font-size:20px">${a}</b><span class="muted">${b}</span></div>`).join("");
+  const kids = [...ag.children]; kids.forEach((k) => (k.style.opacity = RM ? 1 : 0));
+  for (const k of kids) { await tween(260, (t) => { k.style.opacity = t; k.style.transform = `translateX(${(1 - t) * 24}px)`; }); }
+});
+
+// 0c. 핵심 결과
+add(0, "summary", "핵심 결과 요약", `강화학습(DQN)은 공장 3곳의 6개월 전기요금을 <em>약 1.2억 원(1.13–1.16%)</em> 줄였고, 강건성 문제도 보완해 조건이 바뀌어도 규칙 기반보다 높았습니다`, `
+  <div class="grid3">
+    <div class="stat"><b id="k1">1.13–1.16%</b><span>최종 DQN 순절감률</span><small>평가 구간 2014 하반기 · 무제어 102.77억 원 대비 · 6개월 1.16–1.20억 원</small></div>
+    <div class="stat"><b id="k2">+0.32–0.36%p</b><span>규칙 기반(0.804%) 대비</span><small>작업 이동 포함 DQN 4종, 5개 seed 전부 우위 · p &lt; 0.01 · 3,300–3,700만 원 더 절감</small></div>
+    <div class="stat"><b class="navy" id="k3">2,260만 원</b><span>샤플리 정산: A → C·B 이전</span><small>계량 정산은 A에 쏠림 (혼자보다 +2,324만 원) → 기여도 기준 재배분</small></div>
+  </div>
+  <div class="flow"><div><b>① 문제</b><small>규칙보다 높았지만 기본요금 1,500–3,300만 원 증가</small></div><div><b>② 원인</b><small>미룬 작업이 한 시간에 몰림 + 그 시간 부하 과소예측</small></div><div><b>③ 해결</b><small>예측 과소오차만큼 여유를 둔 예측 여유 shield</small></div><div><b>④ 결과</b><small>1.13–1.16% · 기본요금 감소 · 검증 구간·이월 반영 후에도 우위</small></div></div>
+  <div class="grid3">
+    <div class="box"><h3>RQ1 공유 vs 개별 ESS</h3><ul><li>개별 1.137% vs 공유 고정 1.164 · 동적 1.125% (차이 0.03%p 이내) → 공유 우위 미확인</li><li>완전정보 MILP: 공유 이득은 유연부하 0–5%에서만</li></ul></div>
+    <div class="box"><h3>RQ2 복합 vs 단독 제어</h3><ul><li>복합 ≈ 작업 단독 (차이 0.03%p 이하, p ≥ 0.74)</li><li>절감의 대부분은 작업 이동 (요금 구조 때문)</li></ul></div>
+    <div class="box"><h3>RQ3 강화학습 vs 규칙 vs MILP</h3><ul><li>DQN > 규칙 기반 > 예측 기반 MILP 0.102% (DDPG도 DQN보다 낮음)</li><li>완전정보 상한(2.270%)의 50–51% · 병목은 예측 오차</li></ul></div>
+  </div>
+  <p class="note">순절감률 = (무제어 요금 − 요금 − 열화비) ÷ 무제어 요금 · seed 0–4 평균 · 최종 DQN = Dueling Double DQN + 예측 여유 shield (강건성 보완: 확률적 shield) · shield = 피크를 새로 만들 행동을 실행 전에 걸러 내는 장치</p>`, async () => {
+  const f = [...document.querySelectorAll(".flow > div, .grid3 > .box")]; f.forEach((k) => (k.style.opacity = RM ? 1 : 0));
+  await Promise.all([count($("k1"), 0, 1.13, 1200, (v) => `${v.toFixed(2)}–1.16%`), count($("k2"), 0, 0.32, 1200, (v) => `+${v.toFixed(2)}–0.36%p`), count($("k3"), 0, 2260, 1200, (v) => `${fmt(v)}만 원`)]);
+  $("k1").textContent = "1.13–1.16%"; $("k2").textContent = "+0.32–0.36%p"; $("k3").textContent = "2,260만 원";
+  for (const k of f) await tween(200, (t) => { k.style.opacity = t; k.style.transform = `translateY(${(1 - t) * 12}px)`; });
+});
+
+// 1-1. 피크 한 번의 비용
+add(1, "carry", "연구 배경: 피크 한 시간이 12개월 요금을 정한다", `공장 C에서 1월 15일 16시에 <em>20,780kW</em>가 한 번 찍히면, 그 뒤 12개월 기본요금이 <em>1억 8,302만 원</em> 더 나갑니다`, `
+  <div class="split">
+    <div class="side neutral"><div class="lbl"><span>피크가 없을 때 (실제 2014년)</span><span class="num" id="cA">0원</span></div><div class="body" id="cLeft"></div></div>
+    <div class="side before"><div class="lbl"><span>1월 15일 16시에 피크 한 번</span><span class="num" id="cB">0원</span></div><div class="body" id="cRight"></div></div>
+  </div>
+  <div class="box" style="grid-template-columns:minmax(0,1fr) auto;align-items:center">
+    <div style="display:grid;gap:4px"><b>요금적용전력 = max(당월 피크, 직전 11개월 중 12·1·2·7·8·9월 피크)</b><span class="muted" style="font-size:14px">기본요금 8,320원/kW × 요금적용전력 (기본공급약관 제68조). 2013년 8월 피크 19,502kW가 2014년 7월까지 하한으로 남아 있었습니다.</span>
+      <div class="slider"><label for="cP">새 피크 크기를 바꿔 보세요</label><input type="range" id="cP" min="16286" max="24000" step="1" value="20780"><b class="num" id="cPv" style="color:var(--ink)">20,780 kW</b></div></div>
+    <div style="text-align:right"><div class="muted" style="font-size:13px">12개월 차이</div><div class="big red" id="cD">+0원</div></div>
+  </div>`, async () => {
+  const months = [...Array(12)].map((_, i) => i + 1);
+  function build(id, peak) {
+    const W = 520, H = 250, L = 50, R = 6, T = 14, B = 30, lo = 12000, hi = 24000;
+    const s = svg(W, H, "월별 요금적용전력"); const bw = (W - L - R) / 12, x = (i) => L + i * bw, y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    [12000, 16000, 20000, 24000].forEach((v) => { el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: K.line }, s); tx(s, L - 6, y(v) + 4, fmt(v), { "text-anchor": "end" }); });
+    el("line", { x1: L, x2: W - R, y1: y(FLOOR), y2: y(FLOOR), stroke: K.navy, "stroke-dasharray": "5 4" }, s);
+    tx(s, W - R, y(FLOOR) - 5, "하한 19,502 (2013년 8월)", { "text-anchor": "end", style: "fill:" + K.navy + ";font-size:11px" });
+    const bars = months.map((m, i) => { tx(s, x(i) + bw / 2, H - 12, `${m}월`, { "text-anchor": "middle" }); return el("rect", { x: x(i) + bw * .15, width: bw * .7, y: y(lo), height: 0, rx: 2, fill: peak ? K.red : K.navy, opacity: .85 }, s); });
+    const raw = months.map((m) => el("circle", { cx: x(m - 1) + bw / 2, cy: y(peakOf("C", 2014, m, peak ? { "2014-01": peak } : null)), r: 3.5, fill: K.ink }, s));
+    $(id).innerHTML = ""; $(id).appendChild(s); $(id).insertAdjacentHTML("beforeend", legend([[peak ? K.red : K.navy, "요금적용전력 (요금을 매기는 값)"], [K.ink, "그 달 실제 피크"]]));
+    return { bars, y, lo };
+  }
+  const L0 = build("cLeft", null), R0 = build("cRight", 20780);
+  const base = months.map((m) => billing("C", 2014, m)), myToken = token;
+  let peak = 20779.7;
+  const neuOf = (p) => months.map((m) => billing("C", 2014, m, { "2014-01": p }));
+  let neu = neuOf(peak);
+  let sumA = 0, sumB = 0;
+  for (let i = 0; i < 12; i++) {
+    if (!alive(myToken)) return;
+    await tween(260, (t) => {
+      [[L0, base], [R0, neu]].forEach(([g, v]) => { const h = (g.y(g.lo) - g.y(v[i])) * t; g.bars[i].setAttribute("y", g.y(g.lo) - h); g.bars[i].setAttribute("height", h); });
+      $("cA").textContent = won((sumA + base[i] * BASIC * t)); $("cB").textContent = won((sumB + neu[i] * BASIC * t));
+      $("cD").textContent = `+${won((sumB - sumA) + (neu[i] - base[i]) * BASIC * t)}`;
+    });
+    sumA += base[i] * BASIC; sumB += neu[i] * BASIC;
+  }
+  $("cP").oninput = () => {
+    peak = +$("cP").value; $("cPv").textContent = `${fmt(peak)} kW`; neu = neuOf(peak);
+    neu.forEach((v, i) => { const h = R0.y(R0.lo) - R0.y(v); R0.bars[i].setAttribute("y", R0.y(R0.lo) - h); R0.bars[i].setAttribute("height", h); });
+    const tot = neu.reduce((s, v, i) => s + (v - base[i]) * BASIC, 0);
+    $("cB").textContent = won(neu.reduce((s, v) => s + v * BASIC, 0)); $("cD").textContent = tot > 1 ? `+${won(tot)}` : "0원 (하한 아래)";
+  };
+});
+
+// 1-2. 연구 질문
+add(1, "rq", "공유 ESS 검토 이유 · 선행연구 · 연구 질문", "", `
+  <div class="box line"><h3>공유 ESS를 검토하는 이유</h3><div class="grid3" style="gap:10px"><p><b>보급</b> 2025년 세계 배터리 저장설비 신규 108 GW, 전년 대비 약 40% 증가 [1]</p><p><b>정책</b> 산업단지 기업 공동 ESS 활용을 정부 전략으로 제시 [2]</p><p><b>공장</b> 공장별 부하 형태가 달라 ESS 한 대를 시간대별로 나눠 쓸 여지 (피크가 겹치면 감소)</p></div><p class="note">대상: 부산 공장 A·B·C, 2012–2014 시간별 부하 · 요금 근거: 기본공급약관 제68조, 2026.4.16 요금표 [3]</p></div>
+  <div class="grid2">
+    <div class="box line"><h3>선행연구 세 갈래</h3><ul><li>강화학습 기반 ESS 운영: 한국형 전력요금 환경의 ESS 강화학습 [4], 배터리 열화비 반영 [5]</li><li>산업용 수요반응·작업 이동: 공정이 허용하는 범위에서 전력 사용 시점 조정 [6]</li><li>공유 ESS 최적화: 여러 수용가의 ESS 공동 이용 모델 [7]</li></ul></div>
+    <div class="box line"><h3>본 연구의 연구 질문</h3><ul><li><b>RQ1</b> 공유 ESS 1대 vs 공장별 개별 ESS</li><li><b>RQ2</b> 작업 이동 + ESS 복합 제어 vs 단독 제어</li><li><b>RQ3</b> 강화학습 vs 규칙 기반 vs 최적화(MILP)</li><li><b>배분</b> 공유 절감액의 공장별 정산 (샤플리값) [8]</li><li><b>범위</b> 공장 3곳 · 12개월 기본요금 이월 반영 · 규칙·MILP·DDPG와 같은 조건 비교</li></ul></div>
+  </div>`);
+
+// 2-1. 시스템 구조
+add(2, "system", "전체 시스템 구조", `부하를 예측하고 → 강화학습이 작업 이동과 ESS를 제어한 뒤 → 실제 요금 규칙으로 정산해 모든 정책을 같은 조건에서 비교합니다`, `<div id="sys"></div>
+  <div class="grid3"><div class="box"><h3>데이터 분할 (시간순)</h3><p>학습 2012–2013 · 검증 2014 상반기 · 평가 2014 하반기. 주요 설정은 검증 구간에서 선택 (일부는 평가 구간 참고 → 한계에 명시)</p></div><div class="box"><h3>지표</h3><p>순절감률 = (무제어 요금 − 요금 − 열화비) ÷ 무제어 요금 · 요금 분해 · 위반 시도</p></div><div class="box"><h3>통계</h3><p>seed 0–4 평균 ± 표준편차, Welch t-검정</p></div></div>`, async () => {
+  const W = 1100, H = 300, s = svg(W, H, "시스템 구조");
+  const node = (x, y, w, h, a, b, hi) => { el("rect", { x, y, width: w, height: h, rx: 10, fill: hi ? "#eef2f8" : "#fff", stroke: hi ? K.navy : K.gray, "stroke-width": hi ? 2 : 1.2 }, s); tx(s, x + w / 2, y + (b ? h / 2 - 2 : h / 2 + 5), a, { "text-anchor": "middle", style: `fill:${hi ? K.navy : K.ink};font-weight:600;font-size:15px` }); if (b) tx(s, x + w / 2, y + h / 2 + 17, b, { "text-anchor": "middle", style: "font-size:12px" }); };
+  node(20, 20, 220, 60, "공장 A·B·C 부하", "시간별 2012–2014"); node(20, 210, 220, 60, "한국전력 요금 규정", "산업용(을) 고압A 선택Ⅱ");
+  node(300, 20, 220, 60, "LightGBM 예측", "1·2·3시간 선행"); node(300, 210, 220, 60, "요금 모델", "12개월 기본요금 이월");
+  node(580, 100, 230, 100, "환경", "작업 지연 3시간 + 공유 ESS", true);
+  node(870, 20, 210, 50, "Dueling Double DQN", null, true); node(870, 85, 210, 44, "규칙 기반"); node(870, 144, 210, 44, "MILP (예측 / 완전정보)"); node(870, 203, 210, 44, "DDPG");
+  tx(s, 975, 280, "같은 요금 모델로 정산 → 비교", { "text-anchor": "middle", style: "font-size:13px;fill:" + K.navy + ";font-weight:600" });
+  const paths = ["M240,50 L300,50", "M240,240 L300,240", "M520,50 C560,50 560,130 580,130", "M520,240 C560,240 560,170 580,170", "M810,130 C840,130 840,45 870,45", "M810,150 L870,107", "M810,160 L870,166", "M810,170 C840,170 840,225 870,225"];
+  const ps = paths.map((d) => el("path", { d, fill: "none", stroke: K.gray, "stroke-width": 2 }, s));
+  const dots = paths.map((d) => el("circle", { r: 5, fill: K.red, opacity: 0 }, s));
+  $("sys").appendChild(s);
+  const my = token;
+  while (alive(my) && !RM) {
+    await tween(1400, (t) => { ps.forEach((p, i) => { const L = p.getTotalLength(), pt = p.getPointAtLength(L * t); dots[i].setAttribute("cx", pt.x); dots[i].setAttribute("cy", pt.y); dots[i].setAttribute("opacity", t < .9 ? 1 : (1 - t) * 10); }); });
+    await wait(200);
+  }
+});
+
+// 2-2. 요금 모델
+add(2, "tariff", "전력 요금 모델과 검증", `요금 규칙을 그대로 구현했고, 무제어 요금 <em>102.77억 원</em>이 원본 계산과 1원 단위까지 일치합니다`, `
+  <div class="grid2">
+    <div class="box line"><h3>전력량요금 (원/kWh)</h3><div class="tw"><table><thead><tr><th>계절</th><th class="r">경부하</th><th class="r">중간부하</th><th class="r">최대부하</th></tr></thead><tbody>
+      <tr><td>여름 (6–8월)</td><td class="r">116.0</td><td class="r">163.8</td><td class="r red">229.0</td></tr><tr><td>봄·가을</td><td class="r">116.0</td><td class="r">133.4</td><td class="r">150.9</td></tr><tr><td>겨울 (11–2월)</td><td class="r">123.0</td><td class="r">164.0</td><td class="r red">204.6</td></tr></tbody></table></div>
+      <div id="band"></div><p class="note">평일 기준 · 토요일 최대부하는 중간부하, 일요일·공휴일은 경부하</p></div>
+    <div style="display:grid;gap:12px"><div class="stat"><b>8,320원/kW</b><span>× 요금적용전력</span><small>당월 피크와 직전 11개월 중 12·1·2·7·8·9월 피크의 최댓값 (약관 제68조)</small></div>
+      <div class="box" id="chk"></div></div>
+  </div>`, async () => {
+  const W = 520, H = 92, s = svg(W, H, "시간대"); const x = (h) => 60 + h * (W - 70) / 24;
+  const rows = [["여름·봄·가을", [[0, 8, 0], [8, 15, 1], [15, 21, 2], [21, 22, 1], [22, 24, 0]]], ["겨울", [[0, 8, 0], [8, 9, 1], [9, 12, 2], [12, 16, 1], [16, 19, 2], [19, 22, 1], [22, 24, 0]]]];
+  const col = [K.gray2, K.navySoft, K.red];
+  rows.forEach(([n, segs], r) => { tx(s, 52, 22 + r * 34, n, { "text-anchor": "end", style: "font-size:11.5px" }); segs.forEach(([a, b, c]) => el("rect", { x: x(a), y: 8 + r * 34, width: x(b) - x(a) - 1, height: 22, fill: col[c], opacity: c === 2 ? .8 : 1 }, s)); });
+  [0, 6, 12, 18, 24].forEach((h) => tx(s, x(h), H - 4, `${h}시`, { "text-anchor": "middle", style: "font-size:11px" }));
+  $("band").appendChild(s); $("band").insertAdjacentHTML("beforeend", legend([[K.gray2, "경부하"], [K.navySoft, "중간부하"], [K.red, "최대부하"]]));
+  const items = ["구성: 전력량요금 88.47억 + 기본요금 14.30억 원 → 원본과 1원 일치", "손계산 3개 시간 · SoC 범위 20–80% · 월 이월·reset 검증 일치", "개별 ESS 환경 7개 항목 일치 (공장별 무제어 합 = 공유 무제어)", "15분 최대수요는 1시간 평균으로 근사, 계약전력 하한·세금 제외"];
+  $("chk").innerHTML = `<h3>검증</h3>` + items.map((t, i) => `<div style="display:flex;gap:10px;align-items:flex-start;opacity:${RM ? 1 : 0}" id="ck${i}"><b style="color:${i < 3 ? K.green : K.muted}">${i < 3 ? "✓" : "–"}</b><span style="font-size:14.5px">${t}</span></div>`).join("");
+  for (let i = 0; i < 4; i++) await tween(300, (t) => { $("ck" + i).style.opacity = t; });
+});
+
+// 2-3. 파라미터
+add(2, "params", "실험 환경과 파라미터 근거", `ESS·작업 조건은 문헌 근거로 정했고, ESS 용량을 절반·2배로 바꿔도 결론이 같습니다 <em>(2.23–2.34%)</em>`, `
+  <div class="grid2"><div class="box line"><div class="tw"><table><thead><tr><th>항목</th><th>설정값</th><th>근거</th></tr></thead><tbody>
+    <tr><td>ESS 용량 / 출력</td><td class="num">3 MWh / 1 MW</td><td>실제 설비·PCS 사양 [9]</td></tr><tr><td>SOC 범위 / 초기</td><td class="num">20–80% / 50%</td><td>SOC 범위 [9][7] / 중앙값</td></tr>
+    <tr><td>왕복 효율</td><td class="num">90%</td><td>효율 참고 [4]</td></tr><tr><td>배터리 열화비</td><td class="num">41원/kWh</td><td>마모비 식 역산 [7], 방전 시 부과 [5]</td></tr>
+    <tr><td>유연부하 비율</td><td class="num">20%</td><td>산업 수요 유연성 [6]</td></tr><tr><td>최대 지연 / 실행 상한</td><td class="num">3시간 / 20%</td><td>3-step 예측 구조 [4] / 가정</td></tr>
+    <tr><td>개별 ESS (RQ1)</td><td class="num">1 MWh / 333 kW ×3</td><td>공유와 총용량·총출력 같게</td></tr></tbody></table></div><p class="note red" style="font-weight:600">열화비 = 15.38 × (0.8 / 0.6) × 2 ≈ 41원/kWh</p></div>
+  <div class="box line"><h3>ESS 용량 민감도 (완전정보 MILP 복합)</h3><div id="cap"></div><p class="note">용량을 절반·2배로 바꿔도 차이 0.11%p → 결론 유지</p></div></div>`, async () => {
+  const W = 420, H = 230, s = svg(W, H), v = [2.23, 2.27, 2.34], n = ["1.5 MWh", "3 MWh (기준)", "6 MWh"], y = (q) => 200 - q / 2.6 * 180;
+  const bars = v.map((q, i) => { tx(s, 70 + i * 130 + 40, 220, n[i], { "text-anchor": "middle", class: "lab" }); const t = tx(s, 110 + i * 130, 0, "", { "text-anchor": "middle", class: "v" }); return [el("rect", { x: 70 + i * 130, width: 80, y: 200, height: 0, rx: 3, fill: i === 1 ? K.navy : K.navySoft }, s), t, q]; });
+  $("cap").appendChild(s);
+  await tween(900, (t) => bars.forEach(([r, l, q]) => { r.setAttribute("y", y(q * t)); r.setAttribute("height", 200 - y(q * t)); l.setAttribute("y", y(q * t) - 6); l.textContent = `${(q * t).toFixed(2)}%`; }));
+});
+
+// 3-1. 예측
+add(3, "forecast", "LightGBM 단기 부하 예측", `평소 예측은 잘 맞지만(MAPE 3.2–6.8%), 1월 15일 16시처럼 <em>부하가 갑자기 오르는 시간은 2,110kW(14%) 낮게</em> 예측했습니다. 이 한 시간이 실패의 씨앗이 됩니다`, `
+  <div class="grid2"><div class="side neutral"><div class="lbl"><span>공장 C · 1월 15일 · 실제 vs 예측</span><span class="num" id="fH"></span></div><div class="body" id="fDay"></div></div>
+  <div style="display:grid;gap:12px"><div class="box line"><h3>3시간 선행 RMSE (kW, 낮을수록 좋음)</h3><div id="fRm"></div></div>
+  <div class="box"><p><b>선정 근거:</b> 같은 시각 수요도 요일·최근 가동 상태에 따라 달라짐 (A 평일 3,403 vs 주말 1,586 kWh) → 조건 조합을 반영하는 트리 모델</p><p><b>입력:</b> 과거 1–168시간 부하, 이동 통계, 달력 · 1·2·3시간 선행을 각각 직접 예측</p><p class="num">검증(4–6월) 3시간 MAPE: 전날 20.43 · 전주 10.97 → LightGBM 5.60%</p><p class="num">평가 MAPE A 5.68 · B 3.23 · C 6.77%</p><p><b>전처리:</b> 48개 정책 모두 검증 MAPE가 원본보다 높아 원본 유지 (부록)</p></div></div></div>`, async () => {
+  const rows = DAY.base, W = 560, H = 260, L = 50, R = 8, T = 12, B = 28, lo = 0, hi = 18000;
+  const s = svg(W, H, "실제와 예측"); const x = (h) => L + h * (W - L - R) / 23, y = (v) => T + (H - T - B) * (1 - v / hi);
+  [0, 5000, 10000, 15000].forEach((v) => { el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: K.line }, s); tx(s, L - 6, y(v) + 4, fmt(v), { "text-anchor": "end" }); });
+  [0, 6, 12, 16, 18, 23].forEach((h) => tx(s, x(h), H - 8, `${h}시`, { "text-anchor": "middle", style: h === 16 ? "font-weight:600;fill:" + K.red : "" }));
+  const pa = el("path", { fill: "none", stroke: K.ink, "stroke-width": 2.4 }, s), pp = el("path", { fill: "none", stroke: K.red, "stroke-width": 2.4, "stroke-dasharray": "6 4" }, s);
+  const gap = el("line", { x1: x(16), x2: x(16), stroke: K.red, "stroke-width": 6, opacity: 0, "stroke-linecap": "round" }, s);
+  const gl = tx(s, x(16) - 12, 0, "", { "text-anchor": "end", style: "fill:" + K.red + ";font-weight:600;font-size:13px" });
+  $("fDay").appendChild(s); $("fDay").insertAdjacentHTML("beforeend", legend([[K.ink, "실제 부하"], [K.red, "1시간 선행 예측"]]));
+  await tween(2200, (t) => { const n = t * 23; const pts = (k) => rows.filter((_, h) => h <= n).map((r, h) => `${h ? "L" : "M"}${x(h)},${y(k(r))}`).join(" "); pa.setAttribute("d", pts((r) => r.act[2])); pp.setAttribute("d", pts((r) => r.pred[0])); $("fH").textContent = `${Math.floor(n)}시`; });
+  const a = rows[16].act[2], p = rows[16].pred[0];
+  gap.setAttribute("y1", y(a)); gap.setAttribute("y2", y(p)); gl.setAttribute("y", y(a) - 14);
+  await tween(500, (t) => { gap.setAttribute("opacity", t * .5); gl.textContent = t > .5 ? `실제 ${fmt(a)} vs 예측 ${fmt(p)} (−14%)` : ""; });
+  const r2 = svg(460, 200), vals = [[1182.77, 400.84, 246.73], [136.48, 148.46, 72.44], [2607.92, 1278.42, 745.27]], cols = [K.gray2, K.gray, K.red];
+  const yb = (v) => 170 - v / 2800 * 155; const bars = [];
+  ["공장 A", "공장 B", "공장 C"].forEach((n, i) => { tx(r2, 70 + i * 140 + 50, 192, n, { "text-anchor": "middle", class: "lab" }); vals[i].forEach((v, j) => { const rr = el("rect", { x: 70 + i * 140 + j * 34, width: 30, y: 170, height: 0, fill: cols[j], rx: 2 }, r2); const lab = tx(r2, 70 + i * 140 + j * 34 + 15, 0, "", { "text-anchor": "middle", class: "v", style: "font-size:10px" }); bars.push([rr, lab, v]); }); });
+  $("fRm").appendChild(r2); $("fRm").insertAdjacentHTML("beforeend", legend([[K.gray2, "전날"], [K.gray, "전주"], [K.red, "LightGBM"]]));
+  await tween(800, (t) => bars.forEach(([r, l, v]) => { r.setAttribute("y", yb(v * t)); r.setAttribute("height", 170 - yb(v * t)); l.setAttribute("y", yb(v * t) - 4); l.textContent = fmt(v * t); }));
+});
+
+// 3-2. MDP 설계
+add(3, "mdp", "강화학습 MDP 설계", `상태 57개·행동 40개로 설계하고, 피크 증가 비용에 <em>가중치 7</em>을 줘 12개월 이월 효과를 학습에 반영했습니다`, `
+  <div class="grid2"><div id="loop"></div>
+  <div style="display:grid;gap:10px">
+    <div class="box"><h3>State · 57개 (그 시점에 알 수 있는 정보만)</h3><p>시간·요금·피크 산정 시간 · 직전 부하·1–3시간 예측 · ESS SoC · 대기 작업·마감 · 당월·이월 피크</p></div>
+    <div class="box"><h3>Action · 5 × 2³ = 40개</h3><p>공유 ESS −1,000 / −500 / 0 / +500 / +1,000 kW × 공장 A·B·C 실행/연기 · 공장별 배분은 고정(균등) 또는 동적(피크 위험 순)</p></div>
+    <div class="box"><h3>Reward · 비용 최소화</h3><p class="num" style="font-weight:600;font-size:14px">r = −α(ΔC전력량 + w·ΔC피크 + C열화 + C정산) − λ·위반시도</p><p>w = 7 (1·2·7·8·9·12월): 학습 데이터에서 새 피크가 평균 7.33개월 요금에 영향 · α = 10⁻⁵ · λ = 0.1 · 평가 요금엔 가중치 미적용</p></div>
+    <div class="box"><h3>Constraint</h3><p>SoC·출력: 행동 클리핑 · 3시간 마감: 강제 실행 · 월말 잔량: 정산 비용 · 누적 제약 없음 → CMDP 불필요</p></div>
+  </div></div>`, async () => {
+  const W = 520, H = 420, s = svg(W, H, "에이전트와 환경 상호작용");
+  const box = (x, y, w, h, a, b, c) => { el("rect", { x, y, width: w, height: h, rx: 14, fill: c, stroke: K.navy, "stroke-width": 1.5 }, s); tx(s, x + w / 2, y + h / 2 - 4, a, { "text-anchor": "middle", style: "font-size:17px;font-weight:700;fill:" + K.navy }); tx(s, x + w / 2, y + h / 2 + 18, b, { "text-anchor": "middle", style: "font-size:12.5px" }); };
+  box(150, 20, 220, 90, "DQN 에이전트", "Q(s, a) → 40개 중 최대", "#eef2f8");
+  box(150, 300, 220, 90, "환경", "공장 3곳 + 공유 ESS + 요금", "#fff");
+  box(390, 165, 120, 80, "Shield", "피크 위험 행동 거름", "#f4d7da");
+  const p1 = el("path", { d: "M370,70 C450,80 460,120 450,165", fill: "none", stroke: K.navy, "stroke-width": 2.5 }, s);
+  const p2 = el("path", { d: "M450,245 C450,300 420,330 370,340", fill: "none", stroke: K.navy, "stroke-width": 2.5 }, s);
+  const p3 = el("path", { d: "M150,345 C60,330 40,200 60,150", fill: "none", stroke: K.green, "stroke-width": 2.5 }, s);
+  const p4 = el("path", { d: "M60,150 C80,90 110,70 150,65", fill: "none", stroke: K.green, "stroke-width": 2.5 }, s);
+  tx(s, 470, 120, "행동 a", { style: "font-weight:600;fill:" + K.navy }); tx(s, 455, 300, "실행할 행동", { style: "font-weight:600;fill:" + K.navy });
+  tx(s, 10, 260, "상태 s′", { style: "font-weight:600;fill:" + K.green }); tx(s, 30, 110, "보상 r", { style: "font-weight:600;fill:" + K.green });
+  const dot = el("circle", { r: 7, fill: K.red, cx: 370, cy: 70 }, s); $("loop").appendChild(s);
+  const my = token, ps = [p1, p2, p3, p4];
+  while (alive(my) && !RM) { for (const p of ps) { if (!alive(my)) return; await tween(650, (t) => { const pt = p.getPointAtLength(p.getTotalLength() * t); dot.setAttribute("cx", pt.x); dot.setAttribute("cy", pt.y); }); } }
+});
+
+// 3-3. 한 시간의 결정
+add(3, "step", "한 시간의 결정: 1월 15일 16시, 공장 C", `같은 상태, 같은 DQN 행동인데 shield만 다릅니다. 기존은 예측을 믿고 실행을 통과시켜 <em>20,780kW</em>, 예측 여유 shield는 미리 연기로 바꿔 <em>14,694kW</em>`, `
+  <div class="timeline" id="tl"><span>① 상태</span><span>② DQN 행동</span><span>③ Shield 판단</span><span>④ 실제 결과</span><span>⑤ 보상</span></div>
+  <div class="box" style="padding:12px 16px"><p id="stTxt" style="font-size:14.5px">상태: 겨울 최대부하(204.6원/kWh) · 1월이라 피크 가중치 7 · ESS SoC 20%(하한, 방전 불가) · 이번 시간 예측 13,104kW · 지금 마감인 작업 2,523kWh · 당월 피크 17,683 · 이월 피크 19,502kW</p></div>
+  <div class="split"><div class="side before"><div class="lbl"><span>기존 shield</span><span class="num" id="rwB"></span></div><div class="body" id="sB"></div></div>
+  <div class="side after"><div class="lbl"><span>예측 여유 shield (예측 × 1.08)</span><span class="num" id="rwA"></span></div><div class="body" id="sA"></div></div></div>
+  <p class="note">공유 동적 DQN seed 1의 실제 실행 기록. DQN 선택: ESS 방전 500kW · A 연기 · B 실행 · C 실행 (두 경우 같음)</p>
+  <div class="try" id="uBox" style="opacity:0"></div>`, async () => {
+  const tl = [...$("tl").children]; const setStep = (i) => tl.forEach((x, j) => x.classList.toggle("on", j === i));
+  function panel(id, up) {
+    const W = 520, H = 250, L = 96, R = 14, max = 22000, x = (v) => L + (W - L - R) * v / max;
+    const s = svg(W, H, up ? "예측 여유 shield" : "기존 shield");
+    [0, 10000, 20000].forEach((v) => { el("line", { x1: x(v), x2: x(v), y1: 8, y2: H - 22, stroke: K.line }, s); tx(s, x(v), H - 6, fmt(v), { "text-anchor": "middle" }); });
+    tx(s, L - 10, 50, "Shield 예상", { "text-anchor": "end", class: "lab bold" }); tx(s, L - 10, 66, "(판단용)", { "text-anchor": "end", style: "font-size:11px" });
+    tx(s, L - 10, 158, "실제 결과", { "text-anchor": "end", class: "lab bold" }); tx(s, L - 10, 174, "(계통 구매)", { "text-anchor": "end", style: "font-size:11px" });
+    const ref = el("line", { x1: x(REF), x2: x(REF), y1: 18, y2: 96, stroke: K.green, "stroke-width": 2, "stroke-dasharray": "4 3" }, s); tx(s, x(REF), 14, "기준 18,527", { "text-anchor": "middle", style: "font-size:11px;fill:" + K.green });
+    el("line", { x1: x(FLOOR), x2: x(FLOOR), y1: 122, y2: 206, stroke: K.red, "stroke-width": 2, "stroke-dasharray": "6 4" }, s); tx(s, x(FLOOR), 218, "요금 하한 19,502", { "text-anchor": "middle", style: "font-size:11px;fill:" + K.red });
+    const pred = 13103.55 * (up ? 1.0804 : 1), due = 2522.84, extra = Math.min(0.2 * pred, 5307.45);
+    const seg = (y, c) => el("rect", { x: x(0), y, height: 30, width: 0, fill: c }, s);
+    const e1 = seg(38, K.gray), e2 = seg(38, K.navySoft), e3 = seg(38, K.navy);
+    const a1 = seg(142, K.gray), a2 = seg(142, K.navySoft), a3 = seg(142, up ? K.green : K.red);
+    const eT = tx(s, 0, 104, "", { class: "v" }), aT = tx(s, 0, 194, "", { class: "v" });
+    $(id).innerHTML = ""; $(id).appendChild(s);
+    $(id).insertAdjacentHTML("beforeend", `<div class="verdict" id="${id}v1" style="opacity:0"></div><div class="verdict" id="${id}v2" style="opacity:0"></div>`);
+    return { x, pred, due, extra, e: [e1, e2, e3], a: [a1, a2, a3], eT, aT, up };
+  }
+  const P = [panel("sB", false), panel("sA", true)];
+  const grow = (r, from, w) => { r.setAttribute("x", from); r.setAttribute("width", Math.max(0, w)); };
+  setStep(0); await wait(900); setStep(1); await wait(900); setStep(2);
+  await tween(1300, (t) => P.forEach((p) => { const a = p.pred * Math.min(1, t * 2), b = p.due * Math.max(0, Math.min(1, t * 3 - 1)), c = p.extra * Math.max(0, t * 3 - 2); grow(p.e[0], p.x(0), p.x(a) - p.x(0)); grow(p.e[1], p.x(a), p.x(a + b) - p.x(a)); grow(p.e[2], p.x(a + b), p.x(a + b + c) - p.x(a + b)); p.eT.setAttribute("x", p.x(a + b + c) + 6); p.eT.setAttribute("y", 58); p.eT.textContent = fmt(a + b + c); }));
+  P.forEach((p, i) => { const exp = p.pred + p.due + p.extra, pass = exp <= REF, v = $(["sB", "sA"][i] + "v1"); v.className = "verdict " + (pass ? "bad" : "good"); v.textContent = pass ? `예상 ${fmt(exp)} < 기준 → 공장 C 실행 통과` : `예상 ${fmt(exp)} > 기준 → 공장 C를 연기로 바꿈`; tween(300, (t) => (v.style.opacity = t)); });
+  await wait(1200); setStep(3);
+  await tween(1300, (t) => P.forEach((p) => { const a = 15214.06 * Math.min(1, t * 2), b = 2522.84 * Math.max(0, Math.min(1, t * 3 - 1)), c = 3042.81 * Math.max(0, t * 3 - 2); grow(p.a[0], p.x(0), p.x(a) - p.x(0)); grow(p.a[1], p.x(a), p.x(a + b) - p.x(a));
+    if (p.up) { grow(p.a[2], p.x(a + b - c), p.x(a + b) - p.x(a + b - c)); p.a[2].setAttribute("opacity", .45); } else grow(p.a[2], p.x(a + b), p.x(a + b + c) - p.x(a + b));
+    const tot = p.up ? a + b - c : a + b + c; p.aT.setAttribute("x", p.x(Math.max(tot, a + b)) + 6); p.aT.setAttribute("y", 162); p.aT.textContent = fmt(tot); }));
+  P.forEach((p, i) => { const v = $(["sB", "sA"][i] + "v2"); v.className = "verdict " + (p.up ? "good" : "bad"); v.textContent = p.up ? "14,694kW · 하한 아래 → 기본요금 변화 없음" : "20,780kW · 하한보다 1,278kW 높음 → 월 1,063만 원 × 남은 달"; tween(300, (t) => (v.style.opacity = t)); });
+  await wait(1100); setStep(4);
+  await Promise.all([count($("rwB"), 0, -755.75, 1000, (v) => `보상 ${v.toFixed(1)}`), count($("rwA"), 0, 0.89, 1000, (v) => `보상 +${v.toFixed(2)}`)]);
+  $("stTxt").innerHTML = `보상: 기존은 피크 비용 8,320 × w 7 × 1,278kW가 보상의 98% (−755.7) · 예측 여유는 작업을 미뤄 전력량요금도 줄어 +0.89 · 두 경우 모두 ESS 방전 요청은 SoC 하한이라 위반 시도 −0.1`;
+  $("uBox").innerHTML = `<h3>직접 바꿔 보기: shield 여유 u (공장 C)</h3><div class="slider"><label for="uS">예측을 몇 % 크게 볼까?</label><input type="range" id="uS" min="0" max="10" step="0.1" value="8"><b class="num" id="uV" style="color:var(--ink)">8.0%</b></div><div class="verdict" id="uR"></div><p class="note">u = 0%가 기존 shield, 실제로 쓴 값은 학습 구간 과소오차 90% 분위 8.0% · 같은 상태(예측 13,104kW · 마감 작업 2,523kWh)에서 shield 예상과 기준 18,527kW를 비교</p>`;
+  const uUpd = () => { const u = +$("uS").value / 100, pr = 13103.55 * (1 + u), ex = Math.min(0.2 * pr, 5307.45), tot = pr + 2522.84 + ex, pass = tot <= REF, r = $("uR");
+    $("uV").textContent = `${(u * 100).toFixed(1)}%`; r.className = "verdict " + (pass ? "bad" : "good");
+    r.textContent = pass ? `예상 ${fmt(tot)} ≤ 기준 18,527 → 실행 통과 → 실제 20,780kW (하한 +1,278kW) → 1–6월 기본요금 +6,379만 원` : `예상 ${fmt(tot)} > 기준 18,527 → 연기 → 실제 14,694kW (하한 아래) → 기본요금 변화 없음`; };
+  $("uS").oninput = uUpd; uUpd(); tween(300, (t) => ($("uBox").style.opacity = t));
+});
+
+// 3-4. 알고리즘과 λ
+add(3, "algo", "알고리즘과 검증 기반 설정 선택", `Dueling Double DQN + Peak Shield를 쓰고, 위반 페널티 λ를 0.05에서 <em>0.1</em>로 올리자 학습 중 위반 시도가 <em>272 → 152회/월</em>로 줄었습니다`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span>학습 중 월평균 위반 시도 (공유 동적)</span><span class="num" id="aP"></span></div><div class="body" id="aC"></div></div>
+  <div class="side neutral"><div class="lbl"><span>λ 후보 비교 · 검증 구간 순절감률</span></div><div class="body" id="aV"></div></div></div>
+  <div class="grid4"><div class="box"><h3>DQN 선정</h3><p>40개 이산 행동 → Q값 기반. 하이퍼파라미터는 배터리 DQN 비교 연구의 제조업 사례값에서 출발 [10]. 같은 조건 D3QN 1.022% vs DDPG 0.905% (앙상블, 부록)</p></div><div class="box"><h3>Double DQN</h3><p>행동 선택·평가 분리 → Q값 과대추정 완화 [11]</p></div><div class="box"><h3>Dueling</h3><p>상태가치 V(s)와 행동이점 A(s,a) 분리 [11]</p></div><div class="box"><h3>Peak Shield</h3><p>피크를 만들 행동만 거르는 안전장치 (safe RL의 shielding 방식)</p></div></div>
+  <p class="note">seed 0–4 · seed당 526,320 step (학습 구간 24개월 × 30회) · 학습률 10⁻⁴ · γ 0.99 · 128×2 · 버퍼 10만 · 규칙 유도 탐색 · 검증 운영비 최소 체크포인트 선택</p>`, async () => {
+  const W = 520, H = 250, L = 44, R = 10, T = 14, B = 28, s = svg(W, H, "위반 시도 학습 곡선");
+  const x = (i) => L + i * (W - L - R) / 29, y = (v) => T + (H - T - B) * (1 - v / 320);
+  [0, 100, 200, 300].forEach((v) => { el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: K.line }, s); tx(s, L - 6, y(v) + 4, v, { "text-anchor": "end" }); });
+  [1, 10, 20, 30].forEach((i) => tx(s, x(i - 1), H - 8, `${i}회`, { "text-anchor": "middle" }));
+  const l5 = el("path", { fill: "none", stroke: K.gray, "stroke-width": 2.6 }, s), l1 = el("path", { fill: "none", stroke: K.red, "stroke-width": 2.6 }, s);
+  const e5 = tx(s, 0, 0, "", { class: "v" }), e1 = tx(s, 0, 0, "", { class: "v", style: "fill:" + K.red + ";font-weight:600" });
+  $("aC").appendChild(s); $("aC").insertAdjacentHTML("beforeend", legend([[K.gray, "λ 0.05 (seed 3개)"], [K.red, "λ 0.1 (seed 5개)"]]));
+  const c5 = CV.clip05[0], c1 = CV.clip10[0];
+  await tween(2400, (t) => { const n = Math.max(1, Math.round(t * 30)); const d = (a) => a.slice(0, n).map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v)}`).join(" "); l5.setAttribute("d", d(c5)); l1.setAttribute("d", d(c1)); $("aP").textContent = `${n} / 30회`;
+    e5.setAttribute("x", x(n - 1) - 4); e5.setAttribute("y", y(c5[n - 1]) - 8); e5.setAttribute("text-anchor", "end"); e5.textContent = fmt(c5[n - 1]); e1.setAttribute("x", x(n - 1) - 4); e1.setAttribute("y", y(c1[n - 1]) + 18); e1.setAttribute("text-anchor", "end"); e1.textContent = fmt(c1[n - 1]); });
+  const v = svg(460, 250), vals = [[0.930, "λ 0.05", "월 277회"], [0.948, "λ 0.05 + 학습 여유", "253회"], [0.975, "λ 0.1", "154회"], [0.958, "둘 다", "175회"]], y2 = (q) => 210 - (q - 0.88) / 0.12 * 190;
+  [0.9, 0.95, 1.0].forEach((q) => { el("line", { x1: 40, x2: 455, y1: y2(q), y2: y2(q), stroke: K.line }, v); tx(v, 34, y2(q) + 4, q.toFixed(2), { "text-anchor": "end" }); });
+  const bb = vals.map(([q, a, b], i) => { tx(v, 60 + i * 102 + 38, 228, a, { "text-anchor": "middle", style: "font-size:11.5px" }); tx(v, 60 + i * 102 + 38, 243, b, { "text-anchor": "middle", style: "font-size:11px" }); return [el("rect", { x: 60 + i * 102, width: 76, y: 210, height: 0, rx: 3, fill: i === 2 ? K.red : K.gray }, v), tx(v, 98 + i * 102, 0, "", { "text-anchor": "middle", class: "v" }), q]; });
+  $("aV").appendChild(v); $("aV").insertAdjacentHTML("beforeend", `<p class="note">5개 앙상블 · 세로축 0.88%부터 · 아래 숫자 = 학습 후반 월평균 위반 시도</p>`);
+  await tween(900, (t) => bb.forEach(([r, l, q]) => { const qq = 0.88 + (q - 0.88) * t; r.setAttribute("y", y2(qq)); r.setAttribute("height", 210 - y2(qq)); l.setAttribute("y", y2(qq) - 6); l.textContent = `${qq.toFixed(3)}%`; }));
+});
+
+// 3-5. 비교 실험 설계
+add(3, "design", "비교 실험 설계", `세 연구 질문을 같은 평가 구간(2014 하반기)·같은 지표·같은 요금 모델로 비교했습니다`, `
+  <div class="grid3"><div class="box"><h3>RQ1 · ESS 공유 효과</h3><ul><li>개별 ESS (공장당 1 MWh, 에이전트 3개)</li><li>공유 ESS · 고정 배분</li><li>공유 ESS · 동적 배분</li></ul></div><div class="box"><h3>RQ2 · 복합 제어 효과</h3><ul><li>작업 이동 단독</li><li>ESS 단독</li><li>작업 이동 + ESS 복합</li></ul></div><div class="box"><h3>RQ3 · 제어 정책</h3><ul><li>규칙 기반 (비교 기준)</li><li><b>Dueling Double DQN</b></li><li>예측 기반 순차 MILP</li><li>완전정보 MILP (상한)</li><li>DDPG (부록)</li></ul></div></div>
+  <div class="box line"><h3>규칙 기반 정책</h3><ul><li>ESS: 경부하 충전 · 최대부하 방전 · 중간부하에서 예측 부하가 기준 피크의 90% 이상이면 방전</li><li>작업 이동: 1–2시간 뒤 요금이 더 낮고 예상 부하가 기준 피크의 90% 이하면 연기</li></ul><h3>판단 기준</h3><ul><li>seed 0–4 평균 ± 표본표준편차, Welch t-검정 (0.1%p 이하 차이는 구분 어려움)</li><li>평가 구간과 검증 구간 결과를 함께 확인</li></ul></div>`);
+
+// 4-1. 첫 평가
+add(4, "first", "결과 ① 첫 평가: 규칙보다 높지만 기본요금이 늘었다", `DQN은 5개 seed 모두 규칙 기반(0.804%)보다 높았지만, 새 피크를 만들어 <em>기본요금이 1,500–3,300만 원</em> 늘었습니다`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span>순절감률 · 기존 shield · 평가 구간</span></div><div class="body" id="f1"></div></div>
+  <div class="side before"><div class="lbl"><span>그런데 기본요금은 늘었다 (무제어 대비)</span></div><div class="body" id="f2"></div></div></div>`, async () => {
+  const pb = policyBars(["delay", "ess", "equal", "dynamic", "private"], { min: 0, max: 1.6, ticks: [0, 0.4, 0.8, 1.2, 1.6] });
+  $("f1").appendChild(pb.s); $("f1").insertAdjacentHTML("beforeend", `<p class="note">막대 = 평균 · 선 = ±1 표준편차 · 점 = seed 0–4</p>`);
+  const end = resState("test_base", K.navy), zero = mixState(end, end, 0); for (const k in zero.vals) { zero.vals[k].m = 0; zero.vals[k].s = 0; zero.vals[k].seeds = zero.vals[k].seeds.map(() => 0); }
+  await tween(1200, (t) => pb.set(mixState(zero, end, t))); pb.set(end);
+  const R = D.res.test_base, ks = ["delay", "equal", "dynamic", "private"], W = 520, H = 250, s = svg(W, H), y = (v) => 210 - v / 3800 * 190;
+  el("line", { x1: 20, x2: W, y1: 210, y2: 210, stroke: K.muted }, s);
+  const bars = ks.map((k, i) => { tx(s, 60 + i * 120 + 40, 232, POL[k], { "text-anchor": "middle", class: "lab" }); return [el("rect", { x: 60 + i * 120, width: 80, y: 210, height: 0, rx: 3, fill: K.red }, s), tx(s, 100 + i * 120, 0, "", { "text-anchor": "middle", class: "v", style: "font-weight:600;fill:" + K.red }), R[k].dem]; });
+  $("f2").appendChild(s); $("f2").insertAdjacentHTML("beforeend", `<p class="note">만 원, seed 평균 · 전력량요금은 줄었지만 기본요금이 절감 효과를 깎음 (규칙 기반은 −70만 원)</p>`);
+  await wait(300);
+  await tween(1100, (t) => bars.forEach(([r, l, v]) => { r.setAttribute("y", y(v * t)); r.setAttribute("height", 210 - y(v * t)); l.setAttribute("y", y(v * t) - 6); l.textContent = `+${fmt(v * t)}`; }));
+});
+
+// 4-2. 원인
+add(4, "cause", "결과 ② 실패 분석: 새 피크의 원인", `원인은 <em>미룬 작업이 한 시간에 몰려 실행</em>된 것(그 시간 ESS 충전 0)이고, 병목은 그 시간의 <em>부하 예측 오차</em>였습니다`, `
+  <div class="split"><div class="side before"><div class="lbl"><span>새 피크 분해 (공장 C, kW)</span></div><div class="body" id="c1"></div></div>
+  <div class="side neutral"><div class="lbl"><span>shield가 실제 부하를 안다면? (진단용)</span><span class="num" id="cT">예측 부하</span></div><div class="body" id="c2"></div></div></div>
+  <div class="grid3"><div class="box"><h3>ESS 때문이 아님</h3><p>검증 1/15 사건은 ESS가 없는 작업 단독 DQN(seed 4)에서도 똑같이 발생</p></div><div class="box"><h3>이월 대상 월</h3><p>1월이라 1–6월 내내 월 1,063만 원, 합계 6,379만 원 (정책 간 차이 약 1,000만 원보다 큼)</p></div><div class="box"><h3>기각된 가설</h3><p>"Q값이 비슷해 위반 시도가 많다" → Q값 차이 중앙값 0.20–0.34</p></div></div>`, async () => {
+  const W = 520, H = 230, L = 108, R = 74, max = 22000, x = (v) => L + (W - L - R) * v / max, s = svg(W, H);
+  const ev = [["평가 12/8 12시", 13340, 5275, 15164, null], ["검증 1/15 16시", 15214, 5566, 16286, FLOOR]];
+  const parts = ev.map(([n, a, b, raw, fl], i) => { const y = 18 + i * 100; tx(s, L - 10, y + 22, n, { "text-anchor": "end", class: "lab" });
+    el("line", { x1: x(raw), x2: x(raw), y1: y - 6, y2: y + 42, stroke: K.ink, "stroke-dasharray": "3 3" }, s); tx(s, x(raw), y + 56, `무제어 월 최대 ${fmt(raw)}`, { "text-anchor": "middle", style: "font-size:11px" });
+    if (fl) { el("line", { x1: x(fl), x2: x(fl), y1: y - 6, y2: y + 42, stroke: K.red, "stroke-width": 2, "stroke-dasharray": "6 4" }, s); tx(s, x(fl), y - 10, "요금 하한 19,502", { "text-anchor": "middle", style: "font-size:11px;fill:" + K.red }); }
+    return [el("rect", { x: x(0), y, height: 34, width: 0, fill: K.gray }, s), el("rect", { x: x(a), y, height: 34, width: 0, fill: K.red }, s), tx(s, 0, y + 22, "", { class: "v", style: "fill:#fff" }), tx(s, 0, y + 22, "", { class: "v", style: "font-weight:600" }), a, b]; });
+  $("c1").appendChild(s); $("c1").insertAdjacentHTML("beforeend", legend([[K.gray, "원래 부하"], [K.red, "미룬 작업 일괄 실행"]]));
+  await tween(900, (t) => parts.forEach(([r1, , t1, , a]) => { r1.setAttribute("width", x(a * t) - x(0)); t1.setAttribute("x", (x(0) + x(a * t)) / 2 - 20); t1.textContent = t > .3 ? fmt(a * t) : ""; }));
+  await tween(900, (t) => parts.forEach(([, r2, , t2, a, b]) => { r2.setAttribute("width", x(a + b * t) - x(a)); t2.setAttribute("x", x(a + b * t) + 6); t2.textContent = `= ${fmt(a + b * t)}`; }));
+  const ks = ["작업 단독", "공유 고정", "공유 동적", "개별 ESS", "ESS 단독"], A = [1.008, 0.955, 0.990, 0.869, 0.057], B = [1.590, 1.701, 1.632, 1.559, 0.504];
+  const v = svg(520, 250), yy = (q) => 210 - q / 1.9 * 190;
+  [0, 0.5, 1, 1.5].forEach((q) => { el("line", { x1: 40, x2: 515, y1: yy(q), y2: yy(q), stroke: K.line }, v); tx(v, 34, yy(q) + 4, q.toFixed(1), { "text-anchor": "end" }); });
+  const bars = ks.map((n, i) => { tx(v, 70 + i * 92 + 32, 230, n, { "text-anchor": "middle", class: "lab", style: "font-size:12px" }); return [el("rect", { x: 70 + i * 92, width: 64, y: yy(A[i]), height: 210 - yy(A[i]), rx: 3, fill: K.gray }, v), tx(v, 102 + i * 92, yy(A[i]) - 6, `${A[i].toFixed(2)}%`, { "text-anchor": "middle", class: "v" })]; });
+  $("c2").appendChild(v); $("c2").insertAdjacentHTML("beforeend", `<p class="note" id="cN">실제 운영: 이번 시간 부하를 예측값으로 판단</p>`);
+  await wait(700); $("cT").textContent = "실제 부하로 바꾸면";
+  await tween(1300, (t) => bars.forEach(([r, l], i) => { const q = lerp(A[i], B[i], t); r.setAttribute("y", yy(q)); r.setAttribute("height", 210 - yy(q)); r.setAttribute("fill", t > .5 ? K.navy : K.gray); l.setAttribute("y", yy(q) - 6); l.textContent = `${q.toFixed(2)}%`; }));
+  $("cN").innerHTML = `예측만 정확하면 <b>0.6–0.7%p</b> 더 오름 (ESS 단독은 9배) → 병목은 학습이 아니라 예측 오차`;
+});
+
+// 4-3. 하루 재생
+add(4, "replay", "같은 하루를 두 shield로 동시에 재생", `1월 15일 공장 C의 24시간. 오전까지는 똑같지만 <em>16시에 기존 shield만 하한을 넘고</em>, 이 한 시간 때문에 1–6월 기본요금이 <em>6,379만 원</em> 더 나갑니다`, `
+  <div class="split"><div class="side before"><div class="lbl"><span>기존 shield</span><span class="num" id="dB">기본요금 +0원</span></div><div class="body" id="d1"></div></div>
+  <div class="side after"><div class="lbl"><span>예측 여유 shield</span><span class="num" id="dA">기본요금 +0원</span></div><div class="body" id="d2"></div></div></div>
+  <div class="box" style="grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px"><b class="big num" id="dH">0시</b><span id="dTxt" class="muted" style="font-size:14.5px">두 정책은 같은 DQN이고 shield만 다릅니다. 음영 = 경부하 · 중간부하 · 최대부하(붉음). 이 날 ESS는 SoC 20% 하한이라 방전하지 못했습니다.</span></div>`, async () => {
+  function chart(id, mode) {
+    const rows = DAY[mode], W = 540, H = 270, L = 48, R = 8, T = 18, B = 26, hi = 22000;
+    const s = svg(W, H, "시간별 계통 구매"); const bw = (W - L - R) / 24, x = (h) => L + h * bw, y = (v) => T + (H - T - B) * (1 - v / hi);
+    rows.forEach((r, h) => el("rect", { x: x(h), y: T, width: bw, height: H - T - B, fill: r.band === 2 ? K.on : r.band === 1 ? K.mid : K.off }, s));
+    [0, 10000, 20000].forEach((v) => { el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: K.line }, s); tx(s, L - 6, y(v) + 4, fmt(v), { "text-anchor": "end" }); });
+    [0, 6, 12, 16, 20].forEach((h) => tx(s, x(h) + bw / 2, H - 8, `${h}시`, { "text-anchor": "middle", style: h === 16 ? "font-weight:600" : "" }));
+    el("line", { x1: L, x2: W - R, y1: y(FLOOR), y2: y(FLOOR), stroke: K.red, "stroke-width": 2, "stroke-dasharray": "6 4" }, s);
+    tx(s, L + 4, y(FLOOR) - 5, "요금 하한 19,502", { style: "font-size:11px;fill:" + K.red });
+    const bars = rows.map((r, h) => el("rect", { x: x(h) + bw * .15, width: bw * .7, y: y(0), height: 0, rx: 2, fill: r.grid[2] > FLOOR ? K.red : mode === "base" ? K.navy : K.green }, s));
+    const act = el("path", { fill: "none", stroke: K.ink, "stroke-width": 1.8, opacity: .55 }, s);
+    const lab = tx(s, x(16) + bw / 2, 0, "", { "text-anchor": "middle", style: "font-weight:700;font-size:13px" });
+    $(id).appendChild(s); $(id).insertAdjacentHTML("beforeend", legend([[mode === "base" ? K.navy : K.green, "계통 구매"], [K.ink, "원래 부하"]]));
+    return { rows, bars, act, lab, x, y, bw };
+  }
+  const C1 = chart("d1", "base"), C2 = chart("d2", "uplift");
+  const notes = { 9: "9–11시 최대부하: 두 정책 모두 작업을 미룹니다 (막대가 원래 부하선 아래).", 12: "12–15시: 미룬 작업을 조금씩 실행하면서 새로 미루기를 반복합니다.", 16: "16시 최대부하: 부하가 15,214kW로 뛰었는데 예측은 13,104kW. 기존은 실행 → 20,780kW, 예측 여유는 연기 → 14,694kW.", 19: "그 뒤로는 두 정책 모두 하한 아래입니다. 차이는 16시 한 시간뿐입니다." };
+  for (let h = 0; h < 24; h++) {
+    const my = token;
+    await tween(h === 16 ? 700 : 230, (t) => [C1, C2].forEach((c) => { const g = c.rows[h].grid[2] * t; c.bars[h].setAttribute("y", c.y(g)); c.bars[h].setAttribute("height", c.y(0) - c.y(g)); c.act.setAttribute("d", c.rows.slice(0, h + 1).map((r, k) => `${k ? "L" : "M"}${c.x(k) + c.bw / 2},${c.y(r.act[2])}`).join(" ")); }));
+    if (!alive(my)) return;
+    $("dH").textContent = `${h}시`; if (notes[h]) $("dTxt").textContent = notes[h];
+    if (h === 16) {
+      [C1, C2].forEach((c, i) => { const g = c.rows[16].grid[2]; c.lab.setAttribute("y", c.y(Math.max(g, FLOOR)) - 10); c.lab.setAttribute("style", `font-weight:700;font-size:13px;fill:${i ? K.green : K.red}`); c.lab.textContent = i ? `${fmt(g)} · 하한 아래` : `${fmt(g)} · +1,278kW`; });
+      await count($("dB"), 0, 63790000, 1200, (v) => `기본요금 +${won(v)}`); $("dA").textContent = "기본요금 +0원"; await wait(600);
+    }
+  }
+});
+
+// 4-4. 예측 여유 shield 결과 (모핑)
+add(4, "fix", "결과 ③ 해결: 예측 여유 shield로 바꾸면", `shield가 예측을 과소오차 90% 분위만큼 크게 보도록 바꾸자(A 6.8 · B 3.6 · C 8.0%), <em>순절감률은 오르고 기본요금은 증가에서 감소</em>로 바뀌었습니다`, `
+  <div class="timeline" id="fxT"><span class="on">기존 shield</span><span>→</span><span>예측 여유 shield</span></div>
+  <div class="split"><div class="side neutral"><div class="lbl"><span>순절감률 · 평가 구간</span><span class="num" id="fxL">기존</span></div><div class="body" id="fx1"></div></div>
+  <div class="side neutral"><div class="lbl"><span>기본요금 변화 (만 원)</span></div><div class="body" id="fx2"></div></div></div>
+  <div class="grid3"><div class="box"><h3>분위수 선택 (검증 구간)</h3><p>여유 없음 0.837% · <b class="red">90% 0.955%</b> · 95% 0.929% · 99% 0.848%</p></div><div class="box"><h3>재학습 없음</h3><p>같은 DQN 모델에 평가 때만 shield를 바꿔 적용</p></div><div class="box"><h3>검증 구간도</h3><p>5개 정책 × 5개 seed 모두 기본요금 증가 0. 새 피크가 과거 12개월 하한 아래로 내려감</p></div></div>`, async () => {
+  const pb = policyBars(["delay", "ess", "equal", "dynamic", "private"], { min: 0, max: 1.6, ticks: [0, 0.4, 0.8, 1.2, 1.6] });
+  $("fx1").appendChild(pb.s); $("fx1").insertAdjacentHTML("beforeend", `<p class="note">점 = seed 0–4 · 점선 = 규칙 기반 0.804%</p>`);
+  const A = resState("test_base", K.navy), B = resState("test_uplift", K.red); pb.set(A);
+  const ks = ["delay", "equal", "dynamic", "private"], bv = ks.map((k) => D.res.test_base[k].dem), uv = ks.map((k) => D.res.test_uplift[k].dem);
+  const W = 520, H = 260, s = svg(W, H), y = (v) => 130 - v / 3800 * 110;
+  el("line", { x1: 30, x2: W, y1: y(0), y2: y(0), stroke: K.ink }, s); tx(s, 26, y(0) + 4, "0", { "text-anchor": "end" });
+  const bars = ks.map((k, i) => { tx(s, 70 + i * 115 + 40, H - 6, POL[k], { "text-anchor": "middle", class: "lab" }); return [el("rect", { x: 70 + i * 115, width: 80, rx: 3 }, s), tx(s, 110 + i * 115, 0, "", { "text-anchor": "middle", class: "v", style: "font-weight:600" })]; });
+  const setD = (t) => bars.forEach(([r, l], i) => { const v = lerp(bv[i], uv[i], t); r.setAttribute("y", Math.min(y(v), y(0))); r.setAttribute("height", Math.abs(y(v) - y(0))); r.setAttribute("fill", v > 0 ? K.red : K.navy); l.setAttribute("y", v > 0 ? y(v) - 6 : y(v) + 16); l.setAttribute("style", `font-weight:600;fill:${v > 0 ? K.red : K.navy}`); l.textContent = `${v > 0 ? "+" : "−"}${fmt(Math.abs(v))}`; });
+  $("fx2").appendChild(s); setD(0);
+  await wait(1300);
+  const tl = [...$("fxT").children]; tl[0].classList.remove("on"); tl[2].classList.add("on"); $("fxL").textContent = "예측 여유";
+  await tween(1800, (t) => { pb.set(mixState(A, B, t)); setD(t); }); pb.set(B); setD(1);
+  let cur = 1;
+  toggles($("fx1"), ["기존 shield", "예측 여유 shield"], 1, async (i) => { if (i === cur) return; const a = cur; cur = i; $("fxL").textContent = i ? "예측 여유" : "기존"; tl[0].classList.toggle("on", !i); tl[2].classList.toggle("on", !!i);
+    await tween(900, (t) => { const k = a ? 1 - t : t; pb.set(mixState(A, B, k)); setD(k); }); }, "직접 비교:");
+});
+
+// 4-5. 최종 결과
+add(4, "final", "최종 결과 (RQ3): 비교 기준 위에 올려 보면", `최종 DQN은 6개월 요금을 <em>1.13–1.16% (1.16–1.20억 원)</em> 줄여, 규칙 기반보다 3,300–3,700만 원 더 아꼈습니다`, `
+  <div class="grid2"><div class="side neutral"><div class="lbl"><span>평가 구간 순절감률 (seed 0–4 평균)</span><span class="num" id="lsW"></span></div><div class="body" id="ls"></div></div>
+  <div style="display:grid;gap:12px"><div class="stat"><b>+0.32–0.36%p</b><span>규칙 기반 대비</span><small>네 정책 모두 5/5 seed 우위, p < 0.01</small></div><div class="stat"><b class="navy">0.94–0.98%</b><span>검증 구간에서도 우위</span><small>규칙 기반 0.656% · 기본요금 증가 0</small></div><div class="stat"><b class="navy">약 50%</b><span>완전정보 상한(2.270%) 대비</span><small>기존 shield가 실제 부하를 알면 0.990 → 1.632% (공유 동적) → 병목은 예측 오차</small></div></div></div>`, async () => {
+  const rows = [["예측 기반 순차 MILP", 0.102, K.gray, 0.102 * 10277.19], ["규칙 기반", 0.804, K.gray, 8261], ["DQN · 기존 shield (동적)", 0.990, K.navySoft, 10175], ["DQN · 예측 여유 shield (동적)", 1.125, K.red, 11560], ["DQN · 예측 여유 shield (고정)", 1.164, K.red, 11961], ["완전정보 MILP (미래를 앎)", 2.270, K.gray2, 23330]];
+  const W = 640, L = 196, R = 176, rowH = 46, s = svg(W, rows.length * rowH + 10), x = (v) => L + (W - L - R) * v / 2.3;
+  const bs = rows.map(([n, v, c], i) => { const y = 6 + i * rowH; tx(s, L - 10, y + 19, n, { "text-anchor": "end", class: "lab", style: c === K.red ? "font-weight:600" : "" }); return [el("rect", { x: L, y, height: 26, width: 0, rx: 3, fill: c }, s), tx(s, L, y + 18, "", { class: "v", style: c === K.red ? "font-weight:600;fill:" + K.red : "" }), v, rows[i][3]]; });
+  $("ls").appendChild(s);
+  for (const [r, l, v, m] of bs) await tween(450, (t) => { r.setAttribute("width", x(v * t) - L); l.setAttribute("x", x(v * t) + 8); l.textContent = `${(v * t).toFixed(3)}% · ${won(m * 1e4 * t)}`; });
+});
+
+// 4-6. 이월
+add(4, "carryout", "평가 기간 밖 이월 비용까지 넣으면", `평가 기간 끝에 만든 피크는 2015년 요금에 넘어갑니다. 이를 넣으면 기존 shield는 <em>음수(−1.25 – −1.93%)</em>로 떨어지지만, 예측 여유 shield는 <em>0.85–1.08%</em>로 규칙(0.22%)보다 높습니다`, `
+  <div class="split"><div class="side before"><div class="lbl"><span>기존 shield</span><span class="num" id="coB"></span></div><div class="body" id="co1"></div></div>
+  <div class="side after"><div class="lbl"><span>예측 여유 shield</span><span class="num" id="coA"></span></div><div class="body" id="co2"></div></div></div>
+  <div id="coT"></div><p class="note">○ 평가 6개월 → ● 2015년 이월 기본요금 추정 반영 · 가정: 2015년 각 달 피크 = 2014년 같은 달 무제어 피크 (추정값) · 검은 막대 = 규칙 기반 · 피크 메모리와 평가 경계 문제 [12]</p>`, async () => {
+  const ks = ["delay", "ess", "equal", "dynamic", "private"];
+  function build(id, shk, col) {
+    const W = 520, L = 86, R = 12, rowH = 40, min = -2.2, max = 1.4, H = (ks.length + 1) * rowH + 28, s = svg(W, H), x = (v) => L + (W - L - R) * (v - min) / (max - min);
+    [-2, -1, 0, 1].forEach((t) => { el("line", { x1: x(t), x2: x(t), y1: 4, y2: H - 22, stroke: t === 0 ? K.ink : K.line }, s); tx(s, x(t), H - 6, `${t}%`, { "text-anchor": "middle" }); });
+    const items = ["rule", ...ks].map((k, i) => { const y = 22 + i * rowH; tx(s, L - 10, y + 5, k === "rule" ? "규칙 기반" : POL[k], { "text-anchor": "end", class: "lab" }); const [a, b] = D.carry[shk][k], c = k === "rule" ? K.ink : col;
+      const ln = el("line", { x1: x(a), x2: x(a), y1: y, y2: y, stroke: c, "stroke-width": 3 }, s); el("circle", { cx: x(a), cy: y, r: 5, fill: "#fff", stroke: c, "stroke-width": 2 }, s); const d = el("circle", { cx: x(a), cy: y, r: 6, fill: c }, s); const l = tx(s, x(a), y - 10, "", { class: "v", "text-anchor": "middle" }); return { ln, d, l, a, b, x }; });
+    $(id).appendChild(s); return items;
+  }
+  const A = build("co1", "base", K.gray), B = build("co2", "uplift", K.red);
+  await wait(500);
+  await tween(1800, (t) => [A, B].forEach((g) => g.forEach((it) => { const v = lerp(it.a, it.b, t); it.ln.setAttribute("x2", it.x(v)); it.d.setAttribute("cx", it.x(v)); it.l.setAttribute("x", it.x(v)); it.l.textContent = t > .95 ? `${v.toFixed(2)}%` : ""; })));
+  $("coB").textContent = "DQN 모두 음수"; $("coA").textContent = "모두 규칙보다 높음";
+  let cc = 1;
+  toggles($("coT"), ["평가 6개월만", "2015년 이월 반영"], 1, async (i) => { if (i === cc) return; const a = cc; cc = i;
+    await tween(900, (t) => [A, B].forEach((g) => g.forEach((it) => { const k = a ? 1 - t : t, v = lerp(it.a, it.b, k); it.ln.setAttribute("x2", it.x(v)); it.d.setAttribute("cx", it.x(v)); it.l.setAttribute("x", it.x(v)); it.l.textContent = `${v.toFixed(2)}%`; })));
+    $("coB").textContent = i ? "DQN 모두 음수" : "작업 이동 포함 DQN 모두 규칙보다 높음"; $("coA").textContent = i ? "모두 규칙보다 높음" : "작업 이동 포함 DQN 모두 규칙보다 높음"; }, "직접 비교:");
+});
+
+// 4-7. 제약
+add(4, "constraint", "제약: 실제 위반 0회, 위반 시도는 절반으로", `실제 SoC·출력 위반은 0회입니다(환경이 막음). 한도를 넘는 요청 자체(위반 시도)는 페널티 0.1로 <em>약 절반</em> 줄었습니다`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span>평가 구간 위반 시도 (회, seed 평균)</span><span class="num" id="csL">λ 0.05</span></div><div class="body" id="cs1"></div></div>
+  <div class="side neutral"><div class="lbl"><span>SoC는 항상 20–80% 안</span></div><div class="body"><div class="kv" style="display:grid;gap:8px">
+    <div class="box"><h3>위반 시도란</h3><p>SoC·출력 한도를 넘는 충·방전 요청을 환경이 잘라 낸 횟수 (보상에서 λ 감점). 실제 SoC 위반은 일어나지 않습니다.</p></div>
+    <div class="box"><h3>예: 1월 15일 16시</h3><p>SoC 20% 하한에서 방전 500kW 요청 → 환경이 0으로 제한 → 위반 시도 1회</p></div>
+    <div class="box"><h3>학습 중</h3><p>학습 후반 월평균 272 ± 43회 → 152 ± 25회 (3-4 장면)</p></div></div></div></div></div>`, async () => {
+  const ks = ["공유 동적", "공유 고정", "ESS 단독"], a = [1713, 2043, 513], b = [910, 1038, 190], W = 520, H = 260, s = svg(W, H), y = (v) => 220 - v / 2300 * 200;
+  [0, 1000, 2000].forEach((v) => { el("line", { x1: 40, x2: W, y1: y(v), y2: y(v), stroke: K.line }, s); tx(s, 34, y(v) + 4, fmt(v), { "text-anchor": "end" }); });
+  const bars = ks.map((n, i) => { tx(s, 80 + i * 150 + 50, 244, n, { "text-anchor": "middle", class: "lab" }); return [el("rect", { x: 80 + i * 150, width: 100, y: y(a[i]), height: 220 - y(a[i]), rx: 3, fill: K.gray }, s), tx(s, 130 + i * 150, y(a[i]) - 6, fmt(a[i]), { "text-anchor": "middle", class: "v" }), el("rect", { x: 80 + i * 150, width: 100, y: y(a[i]), height: 0, fill: "none", stroke: K.gray, "stroke-dasharray": "4 3" }, s)]; });
+  $("cs1").appendChild(s);
+  await wait(900); $("csL").textContent = "λ 0.1";
+  await tween(1400, (t) => bars.forEach(([r, l, ghost], i) => { const v = lerp(a[i], b[i], t); r.setAttribute("y", y(v)); r.setAttribute("height", 220 - y(v)); r.setAttribute("fill", t > .4 ? K.red : K.gray); l.setAttribute("y", y(v) - 6); l.textContent = `${fmt(a[i])} → ${fmt(v)}`; ghost.setAttribute("height", y(v) - y(a[i])); }));
+});
+
+// 4-8. RQ1
+add(4, "rq1", "RQ1 공유 vs 개별 ESS", `기존 shield에서는 피크 사건이 터진 seed에 따라 순위가 뒤집혔고, 예측 여유 shield에서는 개별 1.137% vs 공유 고정 1.164 · 동적 1.125%로 <em>차이 0.03%p 이내</em> → 공유 우위는 확인되지 않았습니다`, `
+  <div class="timeline" id="q1T"><span class="on">기존 shield</span><span>→</span><span>예측 여유 shield</span></div>
+  <div class="split"><div class="side neutral"><div class="lbl"><span>평가 구간 (2014 하반기)</span><span class="num" id="q1a"></span></div><div class="body" id="q1L"></div></div>
+  <div class="side neutral"><div class="lbl"><span>검증 구간 (2014 상반기)</span><span class="num" id="q1b"></span></div><div class="body" id="q1R"></div></div></div>
+  <div class="grid3"><div class="box"><h3>뒤집힘의 원인</h3><p>1월 사건 하나(6,379만 원)가 정책 간 차이(약 1,000만 원)보다 큼 → 어느 seed에서 터졌는지가 순위를 정함</p></div><div class="box"><h3>예측 여유 shield</h3><p>공유 동적보다 두 구간 모두 개별이 약간 높음 (평가 6개월 123만 원, 공유가 앞선 seed 1/5). 공유 고정은 평가에서 개별보다 높고 검증에서 낮아 순위가 바뀜</p></div><div class="box"><h3>완전정보 상한</h3><p>ESS 단독: 공유가 약 2배 (7,296 vs 3,720만 원) · 복합(유연부하 20%): 공유 ≈ 개별 → 다음 장면</p></div></div>`, async () => {
+  function dots(id, split) {
+    const W = 520, H = 200, L = 96, R = 20, min = 0.2, max = 1.3, x = (v) => L + (W - L - R) * (v - min) / (max - min), s = svg(W, H);
+    [0.4, 0.6, 0.8, 1.0, 1.2].forEach((t) => { el("line", { x1: x(t), x2: x(t), y1: 6, y2: H - 24, stroke: K.line }, s); tx(s, x(t), H - 8, `${t.toFixed(1)}%`, { "text-anchor": "middle" }); });
+    const rows = [["private", "개별 ESS", K.gray], ["dynamic", "공유 동적", K.navy]].map(([k, n, c], i) => { const y = 40 + i * 70; tx(s, L - 10, y + 5, n, { "text-anchor": "end", class: "lab" });
+      const ds = [0, 1, 2, 3, 4].map((j) => el("circle", { cy: y + (j - 2) * 5, r: 6, fill: c, opacity: .8 }, s)); const m = el("line", { y1: y - 18, y2: y + 18, stroke: K.ink, "stroke-width": 2.5 }, s); const l = tx(s, 0, y - 22, "", { class: "v", "text-anchor": "middle" }); return { k, ds, m, l }; });
+    $(id).appendChild(s);
+    return (t) => rows.forEach((r) => { const a = D.res[`${split}_base`][r.k].seeds, b = D.res[`${split}_uplift`][r.k].seeds, v = a.map((q, j) => lerp(q, b[j], t)), mm = mean(v); r.ds.forEach((d, j) => d.setAttribute("cx", x(Math.max(min, v[j])))); r.m.setAttribute("x1", x(mm)); r.m.setAttribute("x2", x(mm)); r.l.setAttribute("x", x(mm)); r.l.textContent = `${mm.toFixed(3)}%`; });
+  }
+  const f1 = dots("q1L", "test"), f2 = dots("q1R", "validation"); f1(0); f2(0);
+  $("q1a").textContent = "공유 > 개별 (p = 0.51)"; $("q1b").textContent = "개별 > 공유 (p = 0.25)";
+  await wait(1600);
+  const tl = [...$("q1T").children]; tl[0].classList.remove("on"); tl[2].classList.add("on");
+  await tween(1800, (t) => { f1(t); f2(t); });
+  $("q1a").textContent = "개별 − 공유 동적 0.012%p (p = 0.73)"; $("q1b").textContent = "개별 − 공유 동적 0.030%p";
+  let c1 = 1; const lb1 = [["공유 > 개별 (p = 0.51)", "개별 > 공유 (p = 0.25)"], ["개별 − 공유 동적 0.012%p (p = 0.73)", "개별 − 공유 동적 0.030%p"]];
+  toggles($("q1L"), ["기존 shield", "예측 여유 shield"], 1, async (i) => { if (i === c1) return; const a = c1; c1 = i; tl[0].classList.toggle("on", !i); tl[2].classList.toggle("on", !!i);
+    await tween(900, (t) => { const k = a ? 1 - t : t; f1(k); f2(k); }); $("q1a").textContent = lb1[i][0]; $("q1b").textContent = lb1[i][1]; }, "직접 비교:");
+});
+
+// 4-9. RQ2
+add(4, "rq2", "RQ2 복합 vs 단독: ESS가 더하는 몫", `작업 이동만으로 절감의 대부분이 나오고, ESS를 더해도 <em>완전정보 최적해에서조차 0.07%p</em>입니다. 학습 실패가 아니라 요금 구조 때문입니다`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span>작업 이동 단독 위에 ESS를 더하면 (평가 구간 %)</span></div><div class="body" id="r2a"></div></div>
+  <div class="side neutral"><div class="lbl"><span>ESS 1kWh를 충전해서 쓰는 원가 vs 단가</span></div><div class="body" id="r2b"></div></div></div>`, async () => {
+  const cats = [["규칙 기반", 0.738, 0.804], ["DQN (예측 여유, 동적)", 1.141, 1.125], ["완전정보 MILP", 2.199, 2.270]];
+  const W = 520, H = 250, s = svg(W, H), y = (v) => 210 - v / 2.5 * 195;
+  [0, 1, 2].forEach((q) => { el("line", { x1: 40, x2: W, y1: y(q), y2: y(q), stroke: K.line }, s); tx(s, 34, y(q) + 4, `${q}%`, { "text-anchor": "end" }); });
+  const parts = cats.map(([n, a, b], i) => { const X = 80 + i * 150; tx(s, X + 50, 232, n, { "text-anchor": "middle", class: "lab" }); return [el("rect", { x: X, width: 100, y: 210, height: 0, fill: K.navy }, s), el("rect", { x: X, width: 100, y: 210, height: 0, fill: K.red }, s), tx(s, X + 50, 0, "", { "text-anchor": "middle", class: "v", style: "font-weight:600" }), a, b]; });
+  $("r2a").appendChild(s); $("r2a").insertAdjacentHTML("beforeend", legend([[K.navy, "작업 이동 단독"], [K.red, "ESS를 더해 늘어난 몫"]]) + `<p class="note">DQN은 복합(1.125%)이 작업 단독(1.141%)과 같은 수준 (p = 0.75)</p>`);
+  await tween(900, (t) => parts.forEach(([r1, , l, a]) => { r1.setAttribute("y", y(a * t)); r1.setAttribute("height", 210 - y(a * t)); l.setAttribute("y", y(a * t) - 6); l.textContent = `${(a * t).toFixed(2)}%`; }));
+  await wait(300);
+  await tween(900, (t) => parts.forEach(([, r2, l, a, b]) => { const d = Math.max(0, b - a) * t; r2.setAttribute("y", y(a + d)); r2.setAttribute("height", y(a) - y(a + d)); l.setAttribute("y", y(a + d) - 6); l.textContent = `${b - a >= 0 ? "+" : ""}${((b - a) * t).toFixed(3)}%p`; }));
+  const v = svg(520, 260), items = [["충전 원가", 170, K.ink], ["경부하", 116, K.gray], ["봄·가을 최대", 150.9, K.gray], ["중간부하 (여름)", 163.8, K.gray], ["겨울 최대", 204.6, K.red], ["여름 최대", 229, K.red]], x = (q) => 130 + q / 240 * 370;
+  const bb = items.map(([n, q, c], i) => { const yy = 12 + i * 36; tx(v, 122, yy + 17, n, { "text-anchor": "end", class: "lab" }); return [el("rect", { x: 130, y: yy, height: 24, width: 0, rx: 3, fill: c }, v), tx(v, 130, yy + 17, "", { class: "v" }), q]; });
+  const cl = el("line", { x1: x(170), x2: x(170), y1: 4, y2: 230, stroke: K.ink, "stroke-dasharray": "4 3" }, v);
+  $("r2b").appendChild(v); $("r2b").insertAdjacentHTML("beforeend", `<p class="note">충전 원가 ≈ 경부하 116원 ÷ 효율 0.9 + 열화비 41원 ≈ 170원/kWh → 이보다 비싼 시간은 여름·겨울 최대부하뿐. 기본요금도 과거 12개월 하한 아래로는 못 내려감</p>`);
+  await tween(1000, (t) => bb.forEach(([r, l, q]) => { r.setAttribute("width", x(q * t) - 130); l.setAttribute("x", x(q * t) + 6); l.textContent = `${fmt(q * t, 1)}원`; }));
+  $("r2b").insertAdjacentHTML("beforeend", `<div class="try"><h3>직접 바꿔 보기: 배터리 열화비</h3><div class="slider"><label for="dg">열화비</label><input type="range" id="dg" min="0" max="100" step="1" value="41"><b class="num" id="dgV" style="color:var(--ink)">41원/kWh</b></div><div class="verdict" id="dgR"></div><p class="note">충전 원가 = 경부하 116원 ÷ 효율 0.9 + 열화비 · 전력량요금 차익만 계산 (기본요금 효과 제외) · 82원이면 겨울 최대부하도 손해 → 완전정보 MILP에서도 겨울 방전 0</p></div>`);
+  const dUpd = () => { const d = +$("dg").value, c = 116 / 0.9 + d, r0 = bb[0][0], l0 = bb[0][1]; r0.setAttribute("width", x(c) - 130); l0.setAttribute("x", x(c) + 6); l0.textContent = `${fmt(c, 1)}원`; cl.setAttribute("x1", x(c)); cl.setAttribute("x2", x(c));
+    bb.slice(1).forEach(([r, , q]) => r.setAttribute("fill", q > c ? K.red : K.gray)); $("dgV").textContent = `${d}원/kWh`;
+    const ok = items.slice(1).filter(([, q]) => q > c).map(([n]) => n), vd = $("dgR"); vd.className = "verdict " + (ok.length ? "good" : "bad");
+    vd.textContent = ok.length ? `충전 원가 ${fmt(c, 1)}원 → 차익이 나는 시간: ${ok.join(" · ")}` : `충전 원가 ${fmt(c, 1)}원 → 차익이 나는 시간 없음`; };
+  $("dg").oninput = dUpd; dUpd();
+});
+
+// 4-10. 샤플리
+add(4, "shapley", "공유 ESS 절감액 배분: 누가 얼마나 가져가야 공정한가", `공유 ESS는 C에서 충전하고 A로 방전하므로, 계량 그대로 정산하면 <em>A가 혼자보다 2,324만 원 더</em> 가져갑니다. 샤플리값으로 다시 나누면 A가 2,260만 원을 C·B에 넘깁니다`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span>6개월 동안 에너지 흐름 (공유 동적, kWh)</span></div><div class="body" id="sh1"></div></div>
+  <div class="side neutral"><div class="lbl"><span>공장별 순절감액 (만 원)</span><span class="num" id="shS">혼자 운영</span></div><div class="body" id="sh2"></div></div></div>
+  <div class="grid3"><div class="box"><h3>방법</h3><p>φᵢ = 무작위 순서로 참여할 때 공장 i가 늘리는 절감액의 평균 [8]. 7개 연합 모두 같은 설정의 DQN으로 학습</p></div><div class="box"><h3>복합 제어의 공유 이득</h3><p>DQN Δ = −123만 원 (p = 0.73) → 0과 구분 안 됨 (MILP +0.5만 원). 규칙 복합은 +73만 원으로 세 공장 모두 참여 이득</p></div><div class="box"><h3>ESS 단독이면</h3><p>완전정보 MILP 공유 이득 3,576만 원, 세 공장 모두 혼자보다 더 받음</p></div></div>`, async () => {
+  const W = 520, H = 270, s = svg(W, H, "에너지 흐름");
+  const node = (x, y, a, b, c) => { el("circle", { cx: x, cy: y, r: 40, fill: "#fff", stroke: c, "stroke-width": 2.5 }, s); tx(s, x, y + 2, a, { "text-anchor": "middle", style: `font-size:16px;font-weight:700;fill:${c}` }); tx(s, x, y + 60, b, { "text-anchor": "middle", style: "font-size:12px" }); };
+  node(80, 70, "공장 C", "충전 202,261", K.navy); node(80, 200, "공장 B", "충전 100 · 방전 2,126", K.muted); node(440, 135, "공장 A", "방전 180,793", K.red);
+  el("rect", { x: 225, y: 100, width: 80, height: 70, rx: 10, fill: "#eef2f8", stroke: K.navy, "stroke-width": 2 }, s); tx(s, 265, 132, "공유 ESS", { "text-anchor": "middle", style: "font-weight:700;fill:" + K.navy }); tx(s, 265, 150, "3 MWh", { "text-anchor": "middle", style: "font-size:11px" });
+  const pIn = el("path", { d: "M120,80 C170,90 190,115 225,125", fill: "none", stroke: K.navy, "stroke-width": 7, opacity: .35 }, s);
+  const pOut = el("path", { d: "M305,140 C350,140 370,138 400,136", fill: "none", stroke: K.red, "stroke-width": 7, opacity: .35 }, s);
+  const parts = [...Array(6)].map((_, i) => [el("circle", { r: 5, fill: K.navy }, s), el("circle", { r: 5, fill: K.red }, s)]);
+  $("sh1").appendChild(s); $("sh1").insertAdjacentHTML("beforeend", `<p class="note">경부하에 피크 여유가 큰 C에서 충전, 피크 위험이 큰 A에서 방전 (동적 배분 규칙)</p>`);
+  const f = ["A", "B", "C"], st = [f.map((k) => D.shap[k].alone), f.map((k) => D.shap[k].met), f.map((k) => D.shap[k].phi)];
+  const W2 = 520, H2 = 260, s2 = svg(W2, H2), y = (v) => 220 - v / 9000 * 200;
+  [0, 3000, 6000, 9000].forEach((v) => { el("line", { x1: 50, x2: W2, y1: y(v), y2: y(v), stroke: K.line }, s2); tx(s2, 44, y(v) + 4, fmt(v), { "text-anchor": "end" }); });
+  const bars = f.map((k, i) => { tx(s2, 100 + i * 150 + 45, 242, `공장 ${k}`, { "text-anchor": "middle", class: "lab" }); const ghost = el("rect", { x: 100 + i * 150, width: 90, y: y(st[0][i]), height: 220 - y(st[0][i]), fill: "none", stroke: K.muted, "stroke-dasharray": "4 3" }, s2); return [el("rect", { x: 100 + i * 150, width: 90, rx: 3, fill: K.gray }, s2), tx(s2, 145 + i * 150, 0, "", { "text-anchor": "middle", class: "v", style: "font-weight:600" })]; });
+  const setB = (vals, col) => bars.forEach(([r, l], i) => { r.setAttribute("y", y(vals[i])); r.setAttribute("height", 220 - y(vals[i])); r.setAttribute("fill", col); l.setAttribute("y", y(vals[i]) - 6); l.textContent = fmt(vals[i]); });
+  $("sh2").appendChild(s2); $("sh2").insertAdjacentHTML("beforeend", `<p class="note" id="shN">점선 = 혼자 운영했을 때 (개별 ESS DQN)</p>`); setB(st[0], K.gray);
+  const flow = tween(2600, (t) => parts.forEach(([a, b], i) => { const u = (t * 3 + i / 6) % 1; const p1 = pIn.getPointAtLength(pIn.getTotalLength() * u), p2 = pOut.getPointAtLength(pOut.getTotalLength() * u); a.setAttribute("cx", p1.x); a.setAttribute("cy", p1.y); b.setAttribute("cx", p2.x); b.setAttribute("cy", p2.y); }));
+  await wait(900); $("shS").textContent = "계량 그대로 정산";
+  await tween(1200, (t) => setB(st[0].map((v, i) => lerp(v, st[1][i], t)), K.red)); $("shN").innerHTML = `A +2,324 · B −347 · C −2,099만 원 → <b>C와 B는 공유에 참여할 이유가 없음</b>`;
+  await flow; await wait(900); $("shS").textContent = "샤플리 배분";
+  await tween(1200, (t) => setB(st[1].map((v, i) => lerp(v, st[2][i], t)), K.navy)); $("shN").innerHTML = `A 2,215 · B 1,283 · C 8,061만 원 = <b>A가 2,260만 원을 내고 C 2,055만 · B 205만 원을 받음</b>`;
+  let cs = 2; const nt = ["점선 = 혼자 운영했을 때 (개별 ESS DQN)", "A +2,324 · B −347 · C −2,099만 원 → <b>C와 B는 공유에 참여할 이유가 없음</b>", "A 2,215 · B 1,283 · C 8,061만 원 = <b>A가 2,260만 원을 내고 C 2,055만 · B 205만 원을 받음</b>"], nm = ["혼자 운영", "계량 그대로 정산", "샤플리 배분"], cols = [K.gray, K.red, K.navy];
+  toggles($("sh2"), nm, 2, async (i) => { if (i === cs) return; const a = cs; cs = i; $("shS").textContent = nm[i]; await tween(800, (t) => setB(st[a].map((v, j) => lerp(v, st[i][j], t)), cols[i])); $("shN").innerHTML = nt[i]; }, "정산 방식:");
+});
+
+// 4-11. 강건성
+add(4, "robust", "강건성 ① 평가에서 드러난 문제", `예측 여유 shield는 재학습 없이 조건을 바꿔도 <em>9개 중 8개 조건</em>에서 규칙 기반보다 높았지만, <em>예측 오차 1.5배</em>가 되면 모든 DQN이 규칙보다 낮아졌습니다`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span id="rbC">원래 조건</span><span class="num" id="rbN">1 / 9</span></div><div class="body" id="rb1"></div></div>
+  <div class="side neutral"><div class="lbl"><span>지나온 조건 (규칙 대비 %p, 공유 동적)</span></div><div class="body" id="rb2"></div></div></div>`, async () => {
+  const pol = [["delay", "작업 단독"], ["equal", "공유 고정"], ["dynamic", "공유 동적"], ["private", "개별 ESS"]];
+  const W = 520, H = 250, L = 96, R = 70, min = -1.0, max = 0.8, x = (v) => L + (W - L - R) * (v - min) / (max - min), s = svg(W, H);
+  [-1, -0.5, 0, 0.5].forEach((t) => { el("line", { x1: x(t), x2: x(t), y1: 4, y2: H - 24, stroke: t === 0 ? K.ink : K.line, "stroke-width": t === 0 ? 1.5 : 1 }, s); tx(s, x(t), H - 8, `${t > 0 ? "+" : ""}${t}`, { "text-anchor": "middle" }); });
+  tx(s, x(0) + 4, 14, "규칙 기반", { style: "font-size:11px;fill:" + K.ink });
+  const bars = pol.map(([k, n], i) => { const y = 24 + i * 52; tx(s, L - 10, y + 20, n, { "text-anchor": "end", class: "lab" }); return [el("rect", { y, height: 30, rx: 3 }, s), tx(s, 0, y + 20, "", { class: "v" }), k]; });
+  $("rb1").appendChild(s);
+  const set = (r) => bars.forEach(([b, l, k]) => { const v = Math.max(min, r[k][0]); b.setAttribute("x", Math.min(x(0), x(v))); b.setAttribute("width", Math.abs(x(v) - x(0))); b.setAttribute("fill", v >= 0 ? K.navy : K.red); l.setAttribute("x", v >= 0 ? x(v) + 6 : x(0) + 6); l.textContent = `${r[k][0] > 0 ? "+" : ""}${r[k][0].toFixed(2)}`; });
+  const H2 = 9 * 26 + 10, s2 = svg(W, H2), x2 = (v) => 150 + (W - 220) * (v + 1) / 1.8; el("line", { x1: x2(0), x2: x2(0), y1: 0, y2: H2, stroke: K.ink }, s2); $("rb2").appendChild(s2);
+  let prev = D.rob[0]; set(prev);
+  for (let i = 0; i < D.rob.length; i++) {
+    const r = D.rob[i], my = token; $("rbC").textContent = r.label; $("rbN").textContent = `${i + 1} / ${D.rob.length}`;
+    await tween(i ? 700 : 1, (t) => { const m = {}; pol.forEach(([k]) => (m[k] = [lerp(prev[k][0], r[k][0], t)])); set(m); }); if (!alive(my)) return;
+    const v = r.dynamic[0], yy = 6 + i * 26; tx(s2, 140, yy + 13, r.label, { "text-anchor": "end", class: "lab", style: "font-size:12px" });
+    el("rect", { x: Math.min(x2(0), x2(v)), y: yy, height: 18, width: Math.abs(x2(v) - x2(0)), rx: 2, fill: v >= 0 ? K.navy : K.red }, s2); tx(s2, v >= 0 ? x2(v) + 5 : x2(0) + 5, yy + 13, `${v > 0 ? "+" : ""}${v.toFixed(2)}`, { class: "v", style: "font-size:11px" });
+    prev = r; await wait(i === D.rob.length - 1 ? 0 : 650);
+  }
+  $("rb1").insertAdjacentHTML("beforeend", `<p class="verdict bad" style="margin:0">예측 오차 1.5배: 규칙 0.719% vs 공유 동적 0.529 · 개별 0.460 · 공유 고정 0.069 · 작업 단독 −0.170% → 고정 여유 u가 커진 오차를 덮지 못함</p>`);
+  toggles($("rb1"), D.rob.map((r) => r.label), D.rob.length - 1, async (i) => { const from = prev, r = D.rob[i]; $("rbC").textContent = r.label; $("rbN").textContent = `${i + 1} / ${D.rob.length}`;
+    await tween(600, (t) => { const m = {}; pol.forEach(([k]) => (m[k] = [lerp(from[k][0], r[k][0], t)])); set(m); }); prev = r; }, "조건 선택:");
+});
+
+// 5. 결론
+add(5, "discussion", "고찰", `절감의 대부분은 작업 이동에서 나오고, 제어 성능은 예측 정확도 자체보다 <em>예측 오차를 얼마나 반영하느냐</em>에 더 크게 좌우됩니다`, `
+  <div class="grid3"><div class="box"><h3>① ESS 효과가 작은 이유</h3><ul><li>충전 원가 약 170원/kWh → 전력량 차익거래 이득 시간은 여름·겨울 최대부하뿐</li><li>기본요금은 과거 12개월 피크가 하한으로 남아 줄일 여지가 작음 [3]</li><li>완전정보 최적해에서도 ESS 추가분 0.07%p (736만 원)</li></ul></div>
+  <div class="box"><h3>② 강화학습 vs 최적화</h3><ul><li>미래를 모르는 조건: 예측 기반 순차 MILP 0.102% (피크 보호 버전 0.318%) vs DQN 1.13–1.16%</li><li>완전정보 상한 2.270%의 50–51%</li><li>기존 shield가 실제 부하를 알면 0.990 → 1.632% (공유 동적) → 병목은 예측 오차</li></ul></div>
+  <div class="box"><h3>③ 평가 설계</h3><ul><li>기본요금 이월 때문에 평가 기간 끝의 피크 비용을 정산해야 공정 [12]</li><li>6개월 평가는 피크를 만드는 정책을 과대평가 (이월 반영 시 기존 shield −1.692%)</li><li>seed 1개 결과는 피크 사건 하나에 좌우 → 5개 seed와 검증 구간 함께 보고</li></ul></div></div>
+  <div class="box line"><h3>적용</h3><p>예측 오차를 분포(90% 분위)로 다루는 shield로, 예측이 1.5배 나빠져도 규칙보다 높게 유지했습니다.</p></div>`);
+add(5, "conclusion", "결론, 한계, 향후 연구", `새 피크 문제를 예측 여유 shield로 해결한 DQN이 6개월 요금을 <em>1.13–1.16%</em> 줄였고, 강건성 문제는 확률적 shield로 보완해 9개 조건 모두 규칙 기반보다 높았습니다`, `
+  <div class="grid2"><div style="display:grid;gap:10px"><div class="box"><h3>RQ1 · 공유 vs 개별</h3><p>같은 총용량에서 공유 ESS 1대는 개별 ESS 3대와 대등 · 공유의 추가 이득은 유연부하가 작을 때(0–5%)만 나타남</p></div><div class="box"><h3>RQ2 · 복합 vs 단독</h3><p>절감의 대부분은 작업 이동에서 나옴 · 피크 하한과 충전 원가 때문에 현 요금 구조에서 ESS의 추가 효과는 작음</p></div><div class="box"><h3>RQ3 · 제어 정책</h3><p>예측 정보만 쓰는 조건에서 강화학습이 규칙 기반·DDPG·예측 기반 MILP보다 높음 · 남은 격차의 병목은 예측 오차</p></div><div class="box"><h3>배분</h3><p>공유하면 계량 기준 절감액이 공장 A에 쏠려 기여도 기준(샤플리값) 정산이 필요 · 설치비는 약 4.1년에 회수 (반기 성과 반복 가정)</p></div></div>
+  <div style="display:grid;gap:10px"><div class="box line"><h3 style="color:var(--red)">한계</h3><ul><li>평가 6개월(이월은 추정) · 검증에 여름 피크월 없음</li><li>seed 5개 (0.1%p 이하 차이는 구분 어려움)</li><li>유연부하·지연은 가정값, 공유 ESS 배분은 규칙</li><li>급변 시간엔 새 피크 가능 · 강건성 대가 최대 0.07%p</li><li>일부 설정은 평가 구간 참고 (만료 반영은 빼도 결론 같음)</li></ul></div><div class="box line"><h3>향후 연구</h3><ul><li>피크월을 고루 포함한 교차 검증 · 12개월 이상 평가</li><li>배분까지 학습하는 계층적 행동 · 분위 예측을 학습에 반영</li></ul></div></div></div>`);
+add(5, "refs", "참고문헌", "", `<div class="box line" style="font-size:13px;gap:5px">
+  <p>[1] International Energy Agency. (2026). <i>Global energy review 2026: Technology – Battery storage</i>.</p>
+  <p>[2] 산업통상자원부. (2023). <i>에너지스토리지(ESS) 산업 발전전략</i>.</p>
+  <p>[3] 한국전력공사. (2026). <i>기본공급약관 및 기본공급약관 시행세칙</i>.</p>
+  <p>[4] 임재동, 김장겸, 유윤식, 이일우. (2024). 강화학습 기반의 한국형 전력 요금 환경에서의 에너지 저장장치 운영 기술. <i>한국통신학회 학술대회논문집</i>, 1154–1155.</p>
+  <p>[5] Xu, B., Zhao, J., Zheng, T., Litvinov, E., &amp; Kirschen, D. S. (2018). Factoring the cycle aging cost of batteries participating in electricity markets. <i>IEEE Transactions on Power Systems, 33</i>(2), 2248–2259.</p>
+  <p>[6] Liu, Y., Liu, Z., Xie, J., Gong, F., Li, D., Chen, Z., Gao, S., Li, T., Zhang, L., Zhou, Q., Chen, S., &amp; Spanbauer, C. (2023). <i>Unlocking demand-side flexibility in China: Current status and potential of demand response in the industrial sector</i>. RMI.</p>
+  <p>[7] Kim, J.-H., Park, S.-W., &amp; Son, S.-Y. (2022). ESS sharing model for community-based prosumers. <i>The Transactions of the Korean Institute of Electrical Engineers P, 71</i>(4), 222–232.</p>
+  <p>[8] Shapley, L. S. (1953). A value for n-person games. In H. W. Kuhn &amp; A. W. Tucker (Eds.), <i>Contributions to the theory of games</i> (Vol. 2, pp. 307–318). Princeton University Press.</p>
+  <p>[9] 김든찬, 방준호, 박소연, 조걸, 하디, 노명준. (2025). LSTM Q-Learning 기반 ESS의 SOC 최적 제어에 관한 연구. <i>대한전기학회 학술대회 논문집</i>, 2470–2471.</p>
+  <p>[10] Sage, M., &amp; Zhao, Y. F. (2025). Deep reinforcement learning for economic battery dispatch: A comprehensive comparison of algorithms and experiment design choices. <i>Journal of Energy Storage, 115</i>, Article 115428.</p>
+  <p>[11] Harrold, D. J. B., Cao, J., &amp; Fan, Z. (2022). Data-driven battery operation for energy arbitrage using rainbow deep reinforcement learning. <i>Energy, 238</i>, Article 121958.</p>
+  <p>[12] Park, J., Jo, H., Choi, Y., &amp; Kim, S. (2026). Demand-charge memory and forecast quality: A controlled one-year study of PV–battery dispatch at a container terminal. <i>Energies, 19</i>(22), Article 5445.</p>
+  <p>[13] 유안타증권 리서치센터. (2026). <i>ESS 시스템 원가 분석</i>. 유안타증권.</p>
+  <p>[14] 대한전기학회. (2018). <i>ESS 경제성 분석</i>.</p>
+  <p>[15] Lillicrap, T. P., Hunt, J. J., Pritzel, A., Heess, N., Erez, T., Tassa, Y., Silver, D., &amp; Wierstra, D. (2016). <i>Continuous control with deep reinforcement learning</i> [Paper presentation]. 4th International Conference on Learning Representations, San Juan, Puerto Rico.</p></div>`);
+
+// 부록
+add(6, "learning", "학습 곡선: 검증 순절감률", `학습이 진행될수록 검증 순절감률이 올라 규칙 기반(0.656%)을 넘었고, seed별 최고 체크포인트는 <em>0.942 ± 0.018%</em>입니다`, `
+  <div class="side neutral"><div class="lbl"><span>공유 동적 DQN · 검증 구간 (6개월마다 평가)</span><span class="num" id="lcS"></span></div><div class="body" id="lc"></div></div>
+  <p class="note">굵은 선 = seed 0–4 평균, 음영 = ±1 표준편차 · 마지막 체크포인트는 최고보다 낮음(0.489 ± 0.191%) → 검증 운영비 최소 체크포인트를 고르는 이유 · 다음 장면에서 정책·seed별로 골라 볼 수 있음</p>`, async () => {
+  const v = CV.val, W = 1000, H = 300, L = 50, R = 12, T = 14, B = 30, n = v.m.length, x = (i) => L + i * (W - L - R) / (n - 1), y = (q) => T + (H - T - B) * (1 - (q + 0.6) / 1.7), s = svg(W, H);
+  [-0.5, 0, 0.5, 1.0].forEach((q) => { el("line", { x1: L, x2: W - R, y1: y(q), y2: y(q), stroke: K.line }, s); tx(s, L - 6, y(q) + 4, q.toFixed(1), { "text-anchor": "end" }); });
+  el("line", { x1: L, x2: W - R, y1: y(0.656), y2: y(0.656), stroke: K.ink, "stroke-dasharray": "5 4" }, s); tx(s, W - R, y(0.656) - 6, "규칙 기반 0.656%", { "text-anchor": "end", style: "fill:" + K.ink });
+  [0, 0.25, 0.5, 0.75, 1].forEach((f) => { const i = Math.round(f * (n - 1)); tx(s, x(i), H - 8, `${Math.round(v.steps[i] / 1e4)}만`, { "text-anchor": "middle" }); });
+  const band = el("path", { fill: K.navySoft, opacity: .6 }, s), line = el("path", { fill: "none", stroke: K.navy, "stroke-width": 2.4 }, s);
+  $("lc").appendChild(s);
+  await tween(2600, (t) => { const k = Math.max(2, Math.round(t * n)); const up = v.m.slice(0, k).map((m, i) => `${i ? "L" : "M"}${x(i)},${y(m + v.s[i])}`).join(" "), dn = v.m.slice(0, k).map((m, i) => `L${x(i)},${y(m - v.s[i])}`).reverse().join(" "); band.setAttribute("d", up + " " + dn + " Z"); line.setAttribute("d", v.m.slice(0, k).map((m, i) => `${i ? "L" : "M"}${x(i)},${y(m)}`).join(" ")); $("lcS").textContent = `${Math.round(v.steps[k - 1] / 1e4)}만 step`; });
+});
+add(6, "table", "전체 결과표", `seed 0–4 평균 ± 표준편차 (%) · 규칙·MILP는 단일 결과`, `<div class="box line tw" id="tb"></div>`, async () => {
+  const cols = [["test_base", "평가 · 기존"], ["test_uplift", "평가 · 예측 여유"], ["validation_base", "검증 · 기존"], ["validation_uplift", "검증 · 예측 여유"]];
+  let h = `<table><thead><tr><th>정책</th>${cols.map(([, n]) => `<th class="r">${n}</th>`).join("")}</tr></thead><tbody>`;
+  ["delay", "ess", "equal", "dynamic", "private"].forEach((k) => { h += `<tr><td>${k === "delay" || k === "ess" ? POL[k] + " DQN" : "복합 DQN · " + POL[k]}</td>${cols.map(([c]) => { const v = D.res[c][k].seeds; return `<td class="r ${c === "test_uplift" && k !== "ess" ? "red" : ""}">${fmt(mean(v), 3)} ± ${fmt(sdv(v), 3)}</td>`; }).join("")}</tr>`; });
+  [["r_shared", "규칙 기반 복합 (공유)"], ["r_private", "규칙 기반 복합 (개별)"], ["r_delay", "규칙 기반 작업 단독"], ["r_ess", "규칙 기반 ESS 단독"]].forEach(([k, n]) => { h += `<tr><td>${n}</td>${cols.map(([c]) => `<td class="r">${fmt(D.res[c][k], 3)}</td>`).join("")}</tr>`; });
+  h += `<tr><td>순차 MILP (예측) / 완전정보 MILP</td><td class="r">0.102 / 2.270</td><td class="r">–</td><td class="r">–</td><td class="r">–</td></tr></tbody></table><p class="note" style="margin-top:8px">③ 확률적 shield (평가, seed 평균 ± 표준편차): 작업 단독 1.111 ± 0.106 · ESS 단독 0.055 ± 0.009 · 공유 고정 1.092 ± 0.140 · 공유 동적 1.061 ± 0.065 · 개별 1.134 ± 0.117% · 예측 오차 1.5배에서 1.440 · 0.183 · 1.404 · 1.189 · 1.471%</p><p class="note">무제어: 평가 102.77억 원, 검증 94.42억 원</p>`;
+  $("tb").innerHTML = h;
+});
+
+// ── 추가 장면 (최종 보고서 반영) ──────────────────────────────
+// 묶음 막대: cats × series, 값이 아래에서 올라오며 숫자가 함께 커짐
+function gbars(id, cats, series, o) {
+  const W = o.w || 560, H = o.h || 260, L = 46, R = 8, T = 18, B = o.B || 40, n = cats.length, m = series.length;
+  const gw = (W - L - R) / n, bw = Math.min(o.bw || 54, (gw * 0.82) / m), min = o.min || 0;
+  const y = (v) => T + (H - T - B) * (1 - (v - min) / (o.max - min));
+  const s = svg(W, H, o.label || "");
+  (o.ticks || []).forEach((t) => { el("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), stroke: K.line }, s); tx(s, L - 6, y(t) + 4, o.tf ? o.tf(t) : String(t), { "text-anchor": "end" }); });
+  if (o.ref != null) { el("line", { x1: L, x2: W - R, y1: y(o.ref), y2: y(o.ref), stroke: K.ink, "stroke-dasharray": "5 4", "stroke-width": 1.3 }, s); tx(s, W - R, y(o.ref) - 6, o.refLabel, { "text-anchor": "end", style: "fill:" + K.ink + ";font-weight:600" }); }
+  const rs = [];
+  cats.forEach((c, i) => {
+    const gx = L + i * gw + (gw - bw * m) / 2;
+    String(c).split("\n").forEach((ln, k) => tx(s, L + i * gw + gw / 2, H - B + 17 + k * 14, ln, { "text-anchor": "middle", class: "lab", style: "font-size:12px" }));
+    series.forEach(([nm, col, vals], j) => {
+      if (vals[i] == null) return;
+      const c2 = Array.isArray(col) ? col[i] : col;
+      const r = el("rect", { x: gx + j * bw, width: bw - 3, y: y(min), height: 0, rx: 2, fill: c2 }, s);
+      const t = tx(s, gx + j * bw + (bw - 3) / 2, 0, "", { "text-anchor": "middle", class: "v", style: "font-size:11px" + (o.hi && o.hi(i, j) ? ";font-weight:700;fill:" + K.red : "") });
+      rs.push([r, t, vals[i]]);
+    });
+  });
+  $(id).appendChild(s);
+  if (o.legend !== false && m > 1) $(id).insertAdjacentHTML("beforeend", legend(series.map(([nm, col]) => [Array.isArray(col) ? col[0] : col, nm])));
+  const f = o.f || ((v) => v.toFixed(3));
+  return tween(o.ms || 1000, (t) => rs.forEach(([r, lb, v]) => { const vv = min + (v - min) * t; r.setAttribute("y", y(vv)); r.setAttribute("height", y(min) - y(vv)); lb.setAttribute("y", y(vv) - 5); lb.textContent = f(vv); }));
+}
+const fadeIn = async (sel) => { const f = [...document.querySelectorAll(sel)]; f.forEach((k) => (k.style.opacity = RM ? 1 : 0)); for (const k of f) await tween(220, (t) => { k.style.opacity = t; k.style.transform = `translateY(${(1 - t) * 10}px)`; }); };
+
+// 4-11b. 강건성 ② 확률적 shield
+add(6, "robust2", "강건성 보완 세부: 확률적 예측 기반 shield", `점 예측에 고정 여유를 곱하는 대신, <em>이번 시간 부하의 90% 분위를 직접 예측</em>해 shield가 피크 위험을 판단하게 했습니다`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span>shield 후보 선택 · 검증 구간 (원래 + 오차 1.5배 평균, %)</span></div><div class="body" id="pb1"></div></div>
+  <div class="side neutral"><div class="lbl"><span>shield 추정의 큰 과소 비율 (평가, 오차 1.5배, %)</span></div><div class="body" id="pb2"></div></div></div>
+  <div class="grid3"><div class="box"><h3>방법 (재학습 없이 평가 때 적용)</h3><ul><li>공장별 LightGBM 분위 회귀 → 이번 시간 부하의 90% 분위</li><li>입력: 점 예측, 직전 1·2시간과 전날·전주 같은 시간 실측, 시각·요일·월, 최근 56일 실측 과소오차</li><li>학습 구간만 사용 · 오차를 1.0·1.25·1.75·2.0배로 키운 사본도 학습 (평가 조건 1.5배는 제외)</li></ul></div>
+  <div class="box"><h3>예: 8/6 13시 공장 C</h3><p>실제 18,169kW · 예측 여유 추정 11,129 → 밀린 작업 실행 → 21,803kW 새 피크</p><p>확률적 추정 15,836kW → 실행 대신 연기</p></div>
+  <div class="box"><h3>왜 여유만 키우면 안 되나</h3><p>적응형 여유(최근 오차로 u 갱신)는 공유 동적만 회복 (0.529 → 0.933%). 실측이 예측보다 50–80% 높은 급변 시간은 여유로 못 덮고, 여유를 더 키우면 마감 때 강제 실행이 몰려 오히려 악화</p></div></div>`, async () => {
+  const p1 = gbars("pb1", ["예측 여유\n(고정 u)", "적응형 여유\n(최근 오차)", "확률적\n95% 분위", "확률적\n90% (채택)"], [["검증 기준값", [K.gray, K.gray, K.gray, K.red], [0.892, 0.927, 0.944, 0.956]]], { min: 0.85, max: 0.97, ticks: [0.85, 0.9, 0.95], tf: (t) => t.toFixed(2), legend: false, B: 46 });
+  $("pb1").insertAdjacentHTML("beforeend", `<p class="note">세로축 0.85%부터 · 후보 선택에 평가 구간을 쓰지 않음 (평가 구간 값을 1e7로 바꿔도 검증 결과 849개 동일)</p>`);
+  const p2 = gbars("pb2", ["공장 A", "공장 B", "공장 C"], [["예측 여유", K.gray, [2.18, 0.61, 2.27]], ["적응형 여유", K.navySoft, [1.23, 0.43, 1.18]], ["확률적 (채택)", K.red, [0.38, 0.0, 0.24]]], { max: 2.6, ticks: [0, 1, 2], f: (v) => v.toFixed(2) });
+  $("pb2").insertAdjacentHTML("beforeend", `<p class="note">기본요금 산정 시간 중 실측 > 추정 × 1.1인 시간 비율 · 낮을수록 shield가 피크를 놓치지 않음</p>`);
+  await Promise.all([p1, p2]);
+  await fadeIn(".grid3 > .box");
+});
+
+// 4-11c. 강건성 ③ 개발 중 보완
+add(6, "robust3", "강건성 보완 세부: 이월 하한 만료와 수요 규모", `개발 중 드러난 두 빈틈을 <em>요금 규칙(약관 제68조)과 검증 구간 근거</em>로 보완했습니다`, `
+  <div class="split"><div class="side before"><div class="lbl"><span>① shield가 이월 하한 만료를 모름</span></div><div class="body"><ul style="margin:0;padding-left:18px;display:grid;gap:6px;font-size:14.5px">
+    <li><b>증상:</b> 첫 버전에서 개별 ESS seed 4가 원래 조건 0.681% (규칙 0.804%보다 낮음)</li>
+    <li><b>원인:</b> 7/2 13시 공장 C 19,222kW. 당시 하한 19,502kW(2013년 8월 피크)보다 낮아 통과 → 그런데 2013년 8월 피크는 2014년 8월에 만료 → 7월 피크가 새 하한이 되어 8–12월 월 876만 원 증가</li>
+    <li><b>보완:</b> 이월 대상 월(12·1·2·7·8·9월)에는 다음 달에도 남는 하한까지만 기준으로 사용</li></ul>
+    <div class="verdict good">같은 seed 0.681 → 1.061% · 검증 구간에는 만료 사건이 없어 결과 동일 (0.957%)</div></div></div>
+  <div class="side before"><div class="lbl"><span>② 수요 규모가 바뀌면 분위가 낮게 나옴</span></div><div class="body"><ul style="margin:0;padding-left:18px;display:grid;gap:6px;font-size:14.5px">
+    <li><b>증상:</b> 트리 모델은 학습 범위를 넘는 부하 크기를 외삽하지 못함</li>
+    <li>검증 구간 수요 +10%에서 90% 분위 적중률 0.77 · 0.76 · 0.78 (A · B · C)</li>
+    <li><b>보완:</b> 입력과 목표를 최근 1주 평균 부하로 나눠 비율로 학습</li></ul>
+    <div id="hit"></div>
+    <div class="verdict good">적중률 0.86 · 0.88 · 0.85로 회복 · 검증 기준값 0.957 → 0.956%로 같은 수준</div></div></div></div>
+  <p class="note">만료 사례는 평가 구간 진단에서 발견 · 수정은 조정값이 아니라 약관 규칙 반영 · 이를 뺀 "검증 구간만으로 설계한 shield"도 결론이 같음 (보고서 6.6 (3))</p>`, async () => {
+  await gbars("hit", ["공장 A", "공장 B", "공장 C"], [["정규화 전", K.gray, [0.77, 0.76, 0.78]], ["정규화 (채택)", K.green, [0.86, 0.88, 0.85]]], { w: 480, h: 190, min: 0.7, max: 0.92, ticks: [0.7, 0.8, 0.9], tf: (t) => t.toFixed(1), ref: 0.9, refLabel: "목표 0.90", f: (v) => v.toFixed(2) });
+});
+
+// 4-11d. 강건성 ④ 결과: 9개 조건 × 4개 정책
+const ROB_PROB = [[0.307, 0.288, 0.257, 0.330], [0.297, 0.406, 0.347, 0.429], [0.194, 0.223, 0.197, 0.263], [0.332, 0.301, 0.269, 0.346], [0.287, 0.279, 0.249, 0.318], [0.336, 0.313, 0.285, 0.357], [0.284, 0.253, 0.287, 0.331], [0.319, 0.301, 0.224, 0.308], [0.721, 0.685, 0.470, 0.752]];
+add(4, "robust4", "강건성 ② 보완: 확률적 shield로 9개 조건 유지", `확률적 shield로 바꾸면 재학습 없이 <em>예측 오차 1.5배를 포함한 9개 조건 모두</em>에서 네 정책이 규칙 기반보다 높습니다 (seed 평균)`, `
+  <div class="timeline" id="r4T"><span class="on">예측 여유 shield</span><span>→</span><span>확률적 shield</span></div>
+  <div class="grid2"><div class="side neutral"><div class="lbl"><span>규칙 기반 대비 차이 (%p, 평가 구간, seed 평균)</span><span class="num" id="r4N"></span></div><div class="body" id="r4"></div></div>
+  <div style="display:grid;gap:10px"><div class="box line"><h3>방법</h3><p>점 예측 × 고정 여유 대신 이번 시간 부하의 90% 분위를 직접 예측 (LightGBM 분위 회귀 · 재학습 없음 · 세부는 부록)</p></div><div class="stat"><b id="r4S">8 / 9</b><span>규칙보다 높은 조건 (네 정책 모두)</span><small>5개 seed 전부 기준: 작업 단독·공유 동적·개별 9개, 공유 고정 8개 (단가 −10%의 seed 1개 0.559 < 0.608)</small></div>
+  <div class="box"><h3>오차 1.5배가 원래보다 높은 이유</h3><p>최근 오차 입력이 커져 shield 개입이 18.3 → 21.4%로 늘고(공유 동적), 기본요금 −176 → −1,792만 원. 전력량 절감은 오히려 감소 → 예측이 나쁠수록 좋다는 뜻은 아님</p></div>
+  <div class="box"><h3>대가</h3><p>원래 조건에서 예측 여유 shield보다 0.003–0.072%p 낮음. 모두 규칙보다 0.26%p 이상 높음 → 본문 결과는 예측 여유, 강건성 보완은 확률적</p></div></div></div>`, async () => {
+  const pols = ["delay", "equal", "dynamic", "private"], names = ["작업 단독", "공유 고정", "공유 동적", "개별 ESS"];
+  const W = 600, rowH = 30, L = 170, top = 30, cw = (W - L) / 4, H = top + 9 * rowH + 6, s = svg(W, H, "조건별 규칙 대비 차이"); s.classList.add("cells");
+  names.forEach((n, j) => tx(s, L + j * cw + cw / 2, 18, n, { "text-anchor": "middle", class: "lab", style: "font-weight:600" }));
+  const cells = D.rob.map((r, i) => { const y = top + i * rowH; tx(s, L - 10, y + 19, r.label, { "text-anchor": "end", class: "lab", style: "font-size:12.5px" + (i === 8 ? ";font-weight:700" : "") });
+    return pols.map((k, j) => { const rc = el("rect", { x: L + j * cw + 3, y: y + 2, width: cw - 6, height: rowH - 4, rx: 4 }, s); const t = tx(s, L + j * cw + cw / 2, y + 19, "", { "text-anchor": "middle", class: "v" }); return [rc, t, r[k][0], ROB_PROB[i][j]]; }); });
+  $("r4").appendChild(s); $("r4").insertAdjacentHTML("beforeend", legend([[K.navySoft, "규칙보다 높음"], [K.redSoft, "규칙보다 낮음"]]));
+  const paint = (t) => cells.forEach((row) => row.forEach(([rc, tt, a, b]) => { const v = lerp(a, b, t); rc.setAttribute("fill", v >= 0 ? K.navySoft : K.redSoft); tt.setAttribute("style", v >= 0 ? "" : "fill:" + K.red + ";font-weight:700"); tt.textContent = `${v > 0 ? "+" : ""}${v.toFixed(2)}`; }));
+  paint(0); $("r4N").textContent = "예측 여유";
+  await wait(1700);
+  const tl = [...$("r4T").children]; tl[0].classList.remove("on"); tl[2].classList.add("on"); $("r4N").textContent = "확률적";
+  await tween(1600, paint); paint(1); $("r4S").textContent = "9 / 9";
+  let c4 = 1;
+  toggles($("r4"), ["예측 여유 shield", "확률적 shield"], 1, async (i) => { if (i === c4) return; const a = c4; c4 = i; tl[0].classList.toggle("on", !i); tl[2].classList.toggle("on", !!i); $("r4N").textContent = i ? "확률적" : "예측 여유";
+    await tween(900, (t) => paint(a ? 1 - t : t)); $("r4S").textContent = i ? "9 / 9" : "8 / 9"; }, "직접 비교:");
+});
+
+// 4-8b. RQ1 보충
+add(4, "rq1b", "RQ1 보충: 유연부하 비율별 공유 이득", `유연부하가 10% 이상이면 <em>공유 ESS의 추가 이득이 사라집니다</em> (작업 이동만으로 기본요금 하한 도달)`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span>공유 ESS 추가 이득 (공유 1대 − 개별 3대 합, 만 원)</span></div><div class="body" id="fx"></div></div>
+  <div style="display:grid;gap:10px"><div class="box"><h3>계산</h3><p>완전정보 MILP에서 유연부하 비율만 0 · 5 · 10 · 20%로 바꿔 공유 1대와 개별 3대(1 MWh · 333kW씩) 최적해 비교 · 총용량 3 MWh · 출력 1 MW 동일 · 월말 SoC 정산 포함</p></div>
+  <div class="box"><h3>0–5%</h3><p>공유가 3,576 · 2,636만 원 더 절감. 차이는 대부분 기본요금 (5%: 기본요금 차이 −2,667만 원)</p></div>
+  <div class="box"><h3>10–20%</h3><p>두 방식의 기본요금 차이 0. 남은 1.3 · 0.5만 원은 허용오차 수준이라 부호를 판단할 수 없음</p></div>
+  <div class="box line"><h3>DQN (20%)</h3><p>공유 − 개별 −123만 원, 공유가 앞선 seed 1/5 (p = 0.73) → MILP와 같은 결론</p></div></div></div>`, async () => {
+  await gbars("fx", ["0%\n(ESS 단독)", "5%", "10%", "20%\n(본 실험)"], [["추가 이득", [K.navy, K.navy, K.gray, K.red], [3576.5, 2636.3, 1.3, 0.5]]], { max: 4000, ticks: [0, 1000, 2000, 3000, 4000], tf: (t) => fmt(t), f: (v) => fmt(v, 1), legend: false, B: 46, h: 300 });
+});
+
+// 4-10b. 경제성
+add(4, "econ", "공유 ESS 투자 경제성과 비용 분담", `하반기 성과가 반복되면 공유 ESS 설치비 약 9.2억 원은 <em>약 4.1년에 회수</em>되지만, 분담 비율만으로 세 공장 모두를 모든 대안보다 유리하게 만들 수는 없습니다`, `
+  <div class="grid2"><div class="side neutral"><div class="lbl"><span>누적 순편익 (만 원, 할인 전) · 1 MW · 3 MWh 공동 구매</span><span class="num" id="ecY">0년</span></div><div class="body" id="ec"></div></div>
+  <div style="display:grid;gap:10px">
+    <div class="box"><h3>① 투자 수익 (무제어 대비)</h3><ul><li>설치비 3,000 kWh × 215달러 × 1,420원 = 91,590만 원 (단가 180–250달러) [13]</li><li>연 순편익 = 하반기 순절감 11,560만 × 2 − 유지비 916만 = 22,204만 원</li><li>단순 회수 4.12년 (3.43–4.83년) · 10년 NPV +79,867만 원 (할인율 5%)</li><li>같은 설비에서 규칙 대비 DQN 추가 절감 반기 3,299만 원(+39.9%) → 10년 현재가치 50,951만 원</li></ul></div>
+    <div class="box"><h3>② 공유 vs 개별 설치</h3><ul><li>PMS 개별 3식 vs 공유 1식 → 공유가 초기비 1억 원 절감 [14]</li><li>운전 편익은 공유가 연 246만 원 낮지만 유지비가 연 100만 원 적어 10년 기준 공유형 +8,872만 원</li></ul></div>
+    <div class="box"><h3>③ 분담 19 : 11 : 70 (샤플리 배분 비중)</h3><div id="ecS"></div><p>세 공장 모두 무도입·공유 규칙 기반보다 이익. 개별 설치와 비교하면 A·B는 공유가 유리, C는 자체 설치가 34,439만 원 유리</p></div></div></div>
+  <p class="note">가정: 반기 성과 반복 · 세전·무차입 · 잔존가치 0 · 유지비 = 설치비의 1% · 소프트웨어·공장 간 연결·추가 생산비 제외 · 주의: 상반기(검증 구간) 순절감률은 0.94–0.98%로 하반기(1.13–1.16%)보다 낮음 · 보고서 7.7–7.9</p>`, async () => {
+  const W = 560, H = 300, L = 70, R = 14, T = 16, B = 34, x = (yr) => L + (W - L - R) * yr / 10, ymin = -110000, ymax = 160000, y = (v) => T + (H - T - B) * (1 - (v - ymin) / (ymax - ymin));
+  const s = svg(W, H, "누적 순편익");
+  [-100000, -50000, 0, 50000, 100000, 150000].forEach((v) => { el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v === 0 ? K.ink : K.line, "stroke-width": v === 0 ? 1.4 : 1 }, s); tx(s, L - 6, y(v) + 4, fmt(v), { "text-anchor": "end" }); });
+  [0, 2, 4, 6, 8, 10].forEach((yr) => tx(s, x(yr), H - 12, `${yr}년`, { "text-anchor": "middle" }));
+  const cases = [[76680, 767, K.navySoft, "180달러"], [106500, 1065, K.navySoft, "250달러"], [91590, 915.9, K.red, "215달러 (기준)"]];
+  const lines = cases.map(([c, mt, col]) => el("path", { fill: "none", stroke: col, "stroke-width": col === K.red ? 3 : 2 }, s));
+  const pb = el("circle", { r: 6, fill: K.red, opacity: 0 }, s), pbt = tx(s, 0, 0, "", { style: "fill:" + K.red + ";font-weight:700;font-size:13px" });
+  $("ec").appendChild(s); $("ec").insertAdjacentHTML("beforeend", legend([[K.red, "기준 215달러/kWh"], [K.navySoft, "180 · 250달러/kWh"]]));
+  await tween(2400, (t) => { const yr = 10 * t; $("ecY").textContent = `${yr.toFixed(1)}년`;
+    cases.forEach(([c, mt], i) => { const net = 23120.32 - mt, pts = []; for (let k = 0; k <= 50; k++) { const z = yr * k / 50; pts.push(`${k ? "L" : "M"}${x(z)},${y(-c + net * z)}`); } lines[i].setAttribute("d", pts.join(" ")); });
+    if (yr >= 4.12) { pb.setAttribute("cx", x(4.12)); pb.setAttribute("cy", y(0)); pb.setAttribute("opacity", 1); pbt.setAttribute("x", x(4.12) + 8); pbt.setAttribute("y", y(0) + 22); pbt.textContent = "4.12년 회수"; } });
+  const sh = [["A", 19, 17402], ["B", 11, 10075], ["C", 70, 64113]], W2 = 460, s2 = svg(W2, 46);
+  let acc = 0; const segs = sh.map(([n, p, v], i) => { const r = el("rect", { x: 0, y: 4, height: 26, width: 0, fill: [K.navy, K.gray, K.red][i] }, s2); const t = tx(s2, 0, 22, "", { style: "fill:#fff;font-weight:700;font-size:12px" }); const o = { r, t, a: acc, p, n, v }; acc += p; return o; });
+  $("ecS").appendChild(s2); $("ecS").insertAdjacentHTML("beforeend", `<p class="note">초기 분담금 A 17,402 · B 10,075 · C 64,113만 원 (합계 91,590만 원)</p>`);
+
+  await tween(900, (t) => segs.forEach((g) => { g.r.setAttribute("x", W2 * g.a / 100 * t); g.r.setAttribute("width", W2 * g.p / 100 * t); g.t.setAttribute("x", W2 * g.a / 100 * t + 6); g.t.textContent = t > .6 ? `${g.n} ${g.p}%` : ""; }));
+  $("ec").insertAdjacentHTML("beforeend", `<div class="try"><h3>직접 바꿔 보기: 설치 단가</h3><div class="slider"><label for="ep">달러/kWh</label><input type="range" id="ep" min="180" max="250" step="1" value="215"><b class="num" id="epV" style="color:var(--ink)">215달러/kWh</b></div><div class="verdict good" id="epR"></div><p class="note">설치비 = 3,000 kWh × 단가 × 1,420원 · 연 순편익 = 하반기 순절감 × 2 − 유지비(설치비 1%) · NPV는 할인율 5%, 10년 (보고서 7.7과 같은 계산)</p></div>`);
+  const eUpd = () => { const pr = +$("ep").value, c = 3000 * pr * 1420 / 1e4, net = 23120.32 - 0.01 * c, pbk = c / net, npv = -c + net * 7.7217, pts = [];
+    for (let k = 0; k <= 50; k++) { const z = 10 * k / 50; pts.push(`${k ? "L" : "M"}${x(z)},${y(-c + net * z)}`); } lines[2].setAttribute("d", pts.join(" "));
+    pb.setAttribute("cx", x(pbk)); pb.setAttribute("opacity", 1); pbt.setAttribute("x", x(pbk) + 8); pbt.textContent = `${pbk.toFixed(2)}년 회수`; $("epV").textContent = `${pr}달러/kWh`;
+    $("epR").textContent = `설치비 ${fmt(c)}만 원 · 연 순편익 ${fmt(net)}만 원 → 단순 회수 ${pbk.toFixed(2)}년 · 10년 NPV ${npv >= 0 ? "+" : ""}${fmt(npv)}만 원`; };
+  $("ep").oninput = eUpd; eUpd();
+});
+
+// 부록: 행동 공간 확장
+add(6, "action", "추가 실험: 행동 공간 확장·출력 간격 (미채택)", `출력 세분화·지연 단계는 검증에서 조금 높았지만 <em>평가 구간에서 재현되지 않았고</em> 배분 학습은 두 구간 모두 낮아 기존 행동 40개를 유지했습니다`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span>순절감률 (%, 공유 동적 · 기존 shield · seed 5개 앙상블)</span></div><div class="body" id="ac"></div></div>
+  <div class="box line"><h3>시도한 옵션과 결과</h3><ul><li><b>옵션:</b> ① ESS 250kW 간격 9단계 (행동 72) ② 공장별 미루는 양 0·10·20% (135) ③ 공유 ESS 333kW 3칸의 공장별 배분 학습 (312)</li><li><b>검증:</b> ① +0.056 · ② +0.034%p. 검증 기본요금 증가가 거의 사라짐 (+7.19 → +0.17 · 0.00백만 원)</li><li><b>평가:</b> ① −0.093 · ② −0.116%p, 기본요금도 최종 모델 수준(+19–20백만 원). 검증(1–6월) 피크월은 1·2월뿐, 평가는 7·8·9·12월</li><li><b>③ 배분 학습:</b> 두 구간 모두 낮음 (행동 약 8배, 학습량 동일) · 위반 시도 506 → 657–858회 (검증)</li><li><b>결정:</b> 개선 폭 0.03–0.06%p가 seed 변동 수준이고 평가에서 재현되지 않아 기존 유지 (평가 구간을 본 뒤의 결정 → 한계로 밝힘)</li><li><b>출력 250kW, 다른 방법:</b> 피크 보호 순차 MILP 0.318 → 0.162%. DDPG는 0.905% 그대로 (방전 0.85 MWh)</li></ul></div></div>
+  <p class="note">보고서 6.7 · 결과: dqn_extra_options/results/ · experiments/ess_output_250kw/summary.csv · 본문 최종 결과(예측 여유 shield, seed 평균)와 기준이 다름</p>`, async () => {
+  await gbars("ac", ["최종 모델\n(행동 40)", "ESS 9단계\n(72)", "지연 3단계\n(135)", "배분 학습\n(312)"], [["검증 구간", K.navy, [0.975, 1.031, 1.009, 0.814]], ["평가 구간", K.gray, [1.085, 0.992, 0.969, 0.960]]], { max: 1.2, ticks: [0, 0.4, 0.8, 1.2], tf: (t) => t.toFixed(1), B: 46, h: 300 });
+});
+
+// 부록: 파라미터 민감도
+add(6, "sens", "환경 파라미터 민감도 (완전정보 복합 MILP)", `상한 절감률은 <em>작업을 옮길 수 있는 범위(지연·유연부하)</em>에 가장 민감하고, 열화 단가는 ESS 사용량만 크게 바꿉니다`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span>전기요금 절감률 (%, 2014 하반기, 붉은 막대 = 기준)</span></div><div class="body" id="se"></div></div>
+  <div class="box line"><h3>바꾼 값과 결과</h3><ul><li><b>최대 지연 1·2·3·4시간:</b> 1.544 · 1.964 · 2.341 · 2.561%</li><li><b>유연부하 5·10·20%:</b> 1.463 · 1.787 · 2.341%</li><li><b>기본요금:</b> 모든 경우 같은 하한(13.28억 원)에 도달 → 차이는 전력량요금에서 나옴</li><li><b>열화 단가 0·20.5·41·82원/kWh:</b> 방전 346.1 · 334.2 · 180.2 · 87.1 MWh, 절감률 2.377 · 2.377 · 2.341 · 2.282% · 82원에서 겨울 방전 0</li><li><b>해석:</b> 지연 3시간([4]의 3-step 구조)은 결과에 영향이 커서 한계로 밝힘</li><li><b>주의:</b> 미래를 아는 상한의 민감도. 실시간 제어(DQN)에 같은 폭이 적용되는지는 별도 평가 필요</li></ul></div></div>
+  <p class="note">보고서 6.8 · 전기요금 절감률 = (무제어 요금 − 요금) ÷ 무제어 요금, 열화비 제외 · 설정 선택에는 쓰지 않음</p>`, async () => {
+  await gbars("se", ["지연\n1h", "2h", "3h", "4h", "유연\n5%", "10%", "20%"], [["절감률", [K.gray, K.gray, K.red, K.gray, K.gray, K.gray, K.red], [1.544, 1.964, 2.341, 2.561, 1.463, 1.787, 2.341]]], { max: 2.8, ticks: [0, 1, 2], tf: (t) => t.toFixed(1), legend: false, B: 46, h: 290 });
+});
+
+// 부록: DDPG
+add(6, "ddpg", "DDPG vs DQN (같은 조건, DDPG seed 5개)", `DDPG는 요청 출력이 거의 매시간 한도로 잘려 ESS를 사실상 쓰지 않았고, <em>앙상블 0.905%로 D3QN(1.022%)보다 낮아</em> 이산 행동의 DQN을 채택했습니다`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span>평가 구간 순절감률 (%, 월말 SoC 정산 포함)</span></div><div class="body" id="dd"></div></div>
+  <div class="box line"><h3>비교 조건과 결과</h3><ul><li><b>조건:</b> 2차 설정 그대로 (λ 0.05, 공유 동적, 기존 shield, seed당 526,320 step) · DDPG [15]: 128×2, 학습률 10⁻⁴, τ 0.005</li><li><b>DDPG seed별:</b> 0.130 · 0.905 · 0.739 · 0.371 · 0.811% (0.591 ± 0.328%)</li><li><b>D3QN (seed 3개):</b> 평균 0.878% · 앙상블 1.022%</li><li><b>DDPG 앙상블:</b> 평가 0.905% · 검증(2014 상) 0.515%</li><li><b>원인:</b> 요청 출력이 한도로 잘린 시간 DDPG 4,415 vs D3QN 1,054시간 (4,416시간 중) → ESS 사이클 0.47 vs 61.2회</li><li><b>해석:</b> 출력을 세밀하게 고르는 것보다 실행 가능한 행동을 학습하는 것이 더 중요</li></ul></div></div>`, async () => {
+  await gbars("dd", ["seed 평균", "앙상블"], [["규칙 기반", K.gray, [0.804, 0.804]], ["DDPG (seed 5개)", K.navySoft, [0.591, 0.905]], ["D3QN (seed 3개)", K.red, [0.878, 1.022]]], { max: 1.2, ticks: [0, 0.4, 0.8, 1.2], tf: (t) => t.toFixed(1), h: 280 });
+});
+
+// 부록: 이상치·전처리
+add(6, "outlier", "이상치 처리 비교 (검증 구간에서 선택)", `전처리 정책 48개를 비교했지만 모두 검증 오차가 원본보다 커서, 제어용 예측은 <em>원본 데이터를 유지</em>했습니다`, `
+  <div class="split"><div class="side neutral"><div class="lbl"><span>3시간 선행 검증 MAPE · 피크 과소예측률 (%, 2014 4–6월)</span></div><div class="body" id="ol"></div></div>
+  <div class="box line"><h3>방법과 결과</h3><ul><li><b>탐지:</b> IQR · G-ESD(같은 공장·계절·요일·시각), Hampel(직전 49시간), STL 잔차 · 합성 이상치 F1은 G-ESD 0.845로 최고</li><li><b>보간:</b> 선형·3차 스플라인·그룹 중앙값·전날·전주·LightGBM 복원 6개 × 입력 정책 2개 → 4 × 6 × 2 = 48개 정책</li><li><b>선택 기준:</b> 1–3월 RMSE로 반복 수를 정하고 4–6월에 평가 (평가 구간 미사용)</li><li><b>MAPE:</b> 원본 5.599% vs 정책 최저 5.677% (Hampel + 선형) → 48개 모두 원본보다 높음</li><li><b>종합 1위 IQR + LightGBM:</b> 피크 과소예측 −0.011%p지만 MAPE +0.229%p → 정제 후보로만 둠</li><li><b>검증 타깃 영향:</b> 의심 시점(0.36%)이 제곱오차의 4.45%를 차지하지만, 제외·보간해도 원본 순위 유지</li></ul></div></div>
+  <p class="note">보고서 3.3–3.4 · 지표는 세 공장 동일 가중 · 피크 과소예측률 = 학습 95분위 이상 구간에서 실측보다 낮게 예측한 비율</p>`, async () => {
+  await gbars("ol", ["원본 유지\n(선택)", "Hampel\n+ 선형", "IQR\n+ 스플라인", "IQR\n+ LightGBM"], [["3시간 MAPE", K.red, [5.599, 5.677, 5.749, 5.828]], ["피크 과소예측률", K.gray, [9.621, 10.656, 9.714, 9.610]]], { max: 12, ticks: [0, 4, 8, 12], B: 46, h: 290 });
+});
+
+// 부록: 정책·seed별 학습 곡선 (검증 순절감률, 6개월마다)
+const LC = {"dynamic":{"name":"복합 · 공유 동적","steps":[0.0,0.44,0.88,1.31,1.75,2.19,2.63,3.07,3.51,3.95,4.39,4.82,5.26,5.7,6.14,6.58,7.02,7.45,7.9,8.33,8.77,9.21,9.65,10.08,10.53,10.96,11.4,11.84,12.28,12.72,13.16,13.59,14.04,14.47,14.91,15.35,15.79,16.23,16.67,17.1,17.54,17.98,18.42,18.86,19.3,19.74,20.18,20.61,21.05,21.49,21.93,22.37,22.81,23.24,23.69,24.12,24.56,25.0,25.44,25.87,26.32,26.75,27.19,27.63,28.07,28.51,28.95,29.38,29.82,30.26,30.7,31.14,31.58,32.02,32.46,32.89,33.33,33.77,34.21,34.65,35.09,35.52,35.97,36.4,36.84,37.28,37.72,38.16,38.6,39.03,39.48,39.91,40.35,40.79,41.23,41.66,42.11,42.54,42.98,43.42,43.86,44.3,44.74,45.17,45.61,46.05,46.49,46.93,47.37,47.81,48.25,48.68,49.12,49.56,50.0,50.44,50.88,51.31,51.76,52.19,52.63],"seeds":[[-1.4214,0.0304,0.0304,-0.031,0.0613,0.0362,0.1337,-0.0575,-0.4135,0.057,-0.4989,0.0779,-0.6856,-0.3968,0.1885,0.3798,0.3345,-0.1666,0.3862,-0.1798,0.6724,0.226,0.457,0.3479,0.1146,-0.1389,0.4458,0.3825,-0.1575,0.2969,0.0354,0.3004,0.0787,0.1972,0.1521,0.0173,0.6981,0.5177,0.6656,-0.1429,0.6848,0.6701,0.3185,0.5519,0.6585,0.0075,0.6685,0.0761,0.2217,0.5694,0.643,0.1308,0.1727,0.4201,0.4435,0.5992,0.6133,0.5533,-0.0924,0.4099,0.1626,-0.2271,0.018,0.0576,0.2424,-0.1083,0.714,0.7115,0.4471,0.2604,0.5163,0.1795,0.4177,0.1378,0.3504,0.0693,0.0644,0.7368,0.0937,0.1412,0.535,0.6943,0.5115,0.3273,0.4023,0.2136,0.9158,0.0759,0.4872,0.6668,0.6683,0.2704,0.5769,0.6547,0.7692,0.6234,0.1423,-0.3018,0.2211,0.6638,0.6712,0.3179,0.8082,0.6904,0.4924,0.7533,0.8711,0.8543,0.6275,0.3839,0.8716,0.7834,0.85,0.8679,0.9012,0.4999,0.6148,0.5946,0.5443,0.6007,0.8281],[0.0247,0.0304,-0.2942,-0.0994,0.0307,0.087,0.0637,0.0166,0.5946,-0.3446,0.0666,-0.5672,-0.3821,-0.3265,0.7408,0.6032,0.6114,0.0211,0.6204,0.5793,0.1749,0.6315,0.1025,0.0609,0.0936,0.0864,-0.0835,0.2222,-0.5411,0.1131,-0.1006,0.4819,0.7125,0.5267,0.6018,-0.9327,-0.4131,0.533,0.0597,-0.1143,0.5161,0.1962,-0.0657,0.6219,0.6378,0.2456,-0.1727,-0.028,-0.0573,0.2349,0.1318,0.7016,0.5167,0.5172,0.5253,0.6144,-0.1047,0.2579,-0.1931,0.1904,0.5149,0.527,0.4838,-0.1019,0.5993,-0.0661,0.3306,0.3868,0.0457,0.403,0.521,0.4733,0.5461,0.185,0.272,0.0599,0.1384,-0.6524,0.6935,0.3454,-0.5864,0.5921,0.49,0.4608,0.7329,0.8106,0.6202,0.4165,0.2859,0.7864,0.5032,0.7794,-0.5531,0.6365,-0.2103,0.9096,0.8577,0.1639,0.716,0.8783,0.6533,0.8011,0.9399,0.4862,0.8622,0.7585,0.1839,0.7186,0.9398,0.8819,0.8797,0.6935,0.7229,0.818,0.9372,0.9518,0.5503,0.7867,0.2545,0.7181,0.4373],[-0.2062,0.0304,0.0304,0.0278,0.0474,-0.0548,0.3137,-0.1445,-0.0317,-0.8409,-0.8748,-0.3737,0.2998,-0.1095,-0.0823,0.4431,0.6348,0.7182,0.4074,0.5488,0.6921,0.1538,0.0911,-0.0523,-0.0746,0.0169,0.1047,0.0027,0.6282,-0.059,0.6673,-0.1147,0.2536,0.6113,0.4321,0.1224,0.5221,0.692,-0.2538,-0.1776,0.5626,0.1772,0.2601,0.1348,0.6053,0.1573,0.3851,0.3519,0.0556,0.6394,-0.2906,-0.1229,0.6954,0.3953,-0.2908,0.1144,0.4481,0.5487,0.0879,0.5002,0.1011,-0.0029,0.3821,0.0441,0.0706,0.6738,0.1543,-0.256,0.2508,0.1295,0.4929,0.4892,0.6245,0.1505,0.4091,0.2845,0.807,0.4708,0.5387,0.4924,0.9424,0.6258,0.5436,0.6653,0.5662,0.6586,0.8454,0.9554,0.5745,0.7169,0.0809,0.6918,0.6815,0.8599,0.7134,0.6351,0.357,0.1386,0.0201,0.6674,0.7131,0.6751,0.7663,0.7095,0.8288,0.5384,0.5206,0.9005,0.6729,0.591,0.6692,0.3865,0.7288,0.711,0.6638,0.5103,0.6169,0.6564,0.855,0.4312,0.3678],[-0.0431,0.0304,0.0304,0.0343,0.0193,0.0701,0.1392,-0.5754,0.4325,-0.5764,-0.1278,0.2488,0.1114,0.177,-0.0691,-0.1253,0.3819,0.4355,0.2881,0.482,0.1391,0.5198,-0.1315,0.0231,-0.0212,0.5076,0.261,0.5316,-0.1388,0.4632,0.3138,0.2886,0.3589,0.4889,0.4158,0.2772,0.344,0.5892,0.4111,-0.2693,0.4745,0.4947,0.0429,-0.1592,-0.2165,0.4045,0.2866,-0.0537,0.5486,0.1052,0.2392,0.5724,0.5627,-0.1589,0.268,-0.0203,-0.088,0.2583,0.6858,0.1444,0.2333,0.4524,0.4855,0.4389,0.724,0.1712,-0.0532,0.2599,0.2525,0.4224,0.6104,0.4572,0.7227,0.5264,0.5869,0.5622,0.6259,0.669,0.3174,0.6696,0.3754,0.3725,0.6018,0.372,0.9063,0.8988,0.2594,0.3003,0.6153,0.7026,0.7353,0.4334,0.818,0.6383,0.7219,0.7035,0.3718,0.3399,0.2667,0.6733,0.5761,0.839,0.5566,0.8944,0.6881,0.8689,0.7691,0.9557,0.6835,0.8819,0.3554,-0.0335,0.7055,0.7107,0.8309,0.7032,0.8613,0.8853,0.7977,0.8791,0.4213],[0.0658,0.0294,0.0188,-0.0508,0.004,0.0892,0.2755,0.1338,0.3435,0.0678,0.4883,0.1645,-0.4448,0.3684,0.4516,0.6045,0.6833,0.4461,0.5528,0.6936,0.2907,0.2917,0.1221,0.357,0.0711,-0.1718,0.1219,0.6395,-0.0527,0.2004,-0.155,0.2919,-0.0664,-0.2461,0.0721,0.6777,-0.4386,-0.4207,0.102,0.5015,0.4384,0.5072,0.5023,0.7022,0.1811,0.0315,0.8122,0.7163,0.2191,0.7919,0.6244,0.1824,0.1422,0.287,0.7727,0.7314,0.3481,0.5991,0.3015,0.3439,0.8577,0.6477,0.9316,0.7219,0.4505,0.4649,0.2139,0.2128,0.7735,0.7524,0.3226,0.752,0.646,0.2044,0.6251,0.6198,0.1943,0.5095,0.7791,0.6581,0.8042,0.7724,0.6497,0.7619,0.6079,0.8043,0.2743,0.4395,0.36,0.3649,0.6838,0.4167,-0.5911,0.8016,-0.5531,-0.6351,0.7254,0.28,0.8081,0.6547,0.4865,0.4259,0.8818,0.7416,0.7414,0.7418,0.7237,0.325,0.3964,0.3631,0.5575,0.7244,0.7036,0.2571,0.3008,0.8491,0.4466,0.7133,0.8566,0.3168,0.3921]],"rule":0.656,"bestStep":[86,115,87,107,62]},"equal":{"name":"복합 · 공유 고정","steps":[0.0,0.44,0.88,1.31,1.75,2.19,2.63,3.07,3.51,3.95,4.39,4.82,5.26,5.7,6.14,6.58,7.02,7.45,7.9,8.33,8.77,9.21,9.65,10.08,10.53,10.96,11.4,11.84,12.28,12.72,13.16,13.59,14.04,14.47,14.91,15.35,15.79,16.23,16.67,17.1,17.54,17.98,18.42,18.86,19.3,19.74,20.18,20.61,21.05,21.49,21.93,22.37,22.81,23.24,23.69,24.12,24.56,25.0,25.44,25.87,26.32,26.75,27.19,27.63,28.07,28.51,28.95,29.38,29.82,30.26,30.7,31.14,31.58,32.02,32.46,32.89,33.33,33.77,34.21,34.65,35.09,35.52,35.97,36.4,36.84,37.28,37.72,38.16,38.6,39.03,39.48,39.91,40.35,40.79,41.23,41.66,42.11,42.54,42.98,43.42,43.86,44.3,44.74,45.17,45.61,46.05,46.49,46.93,47.37,47.81,48.25,48.68,49.12,49.56,50.0,50.44,50.88,51.31,51.76,52.19,52.63],"seeds":[[-1.4233,0.0304,0.0304,-0.0456,0.0228,0.0319,0.176,-0.1703,-0.1845,-0.4888,-0.0661,0.1627,0.1284,0.1473,0.284,0.2978,0.2158,0.3726,0.636,0.675,-0.2264,0.132,0.2807,0.2999,0.0447,0.4953,0.0051,0.2388,0.1485,0.4571,-0.1168,0.5323,0.554,-0.6748,0.0014,0.6433,0.6034,0.7259,0.4402,0.334,-0.0033,0.1695,0.541,0.4203,0.1532,0.6078,0.6603,0.425,0.5276,0.4537,0.5862,0.3616,0.3456,0.5269,0.4702,0.5133,0.1486,0.2332,0.2771,0.1322,0.2754,0.5496,0.7936,0.0112,0.6248,-0.0081,0.0396,0.6197,0.7327,0.6594,0.0171,0.2362,0.1736,0.1634,0.3036,0.5118,0.628,0.2678,0.8095,0.638,0.382,0.2727,0.3227,0.2398,0.1425,0.4971,0.1524,0.513,0.724,0.646,0.5525,0.6845,0.5695,0.4688,0.2645,0.5336,0.7767,0.5416,0.5683,-0.2598,0.776,0.8482,0.238,0.5991,0.6719,0.5689,0.6466,0.6034,0.8767,0.8128,0.8203,0.8745,0.4113,0.8964,0.7939,0.6485,0.4783,0.6897,0.9149,0.6505,0.8952],[0.0247,0.0304,-0.2578,-0.2443,0.0315,0.0882,0.3533,-0.043,0.4887,0.5106,0.5216,-0.2887,-0.4447,-0.1332,0.4671,0.1129,0.2415,-0.2218,0.3636,0.279,0.3806,0.264,-0.0578,0.5756,0.5153,0.3484,0.175,0.237,-0.0446,0.043,-0.2995,0.4274,0.3308,0.5967,0.5442,0.1586,0.1412,0.4795,0.513,0.4066,0.2676,0.3914,0.1684,0.1943,0.2136,0.4555,0.0954,0.4583,-0.5917,0.2603,0.5089,0.3522,0.5329,0.0715,0.1164,0.4836,0.3256,0.5876,-0.0332,0.1139,0.6782,-0.7841,0.496,0.5071,0.7003,0.6696,-0.1527,0.7962,0.1829,0.3496,0.2848,0.6238,0.2645,0.4764,0.3777,0.1311,0.2819,0.2733,0.6911,0.2943,0.6315,0.6862,0.5988,0.6002,0.2606,0.4499,0.3684,0.8528,0.8734,0.2839,0.2306,0.8119,0.6196,0.5952,0.7993,0.6836,0.9458,0.8286,0.684,0.8024,0.7205,0.7094,0.7493,0.735,0.4493,0.1853,0.3602,0.6409,0.7946,0.6603,0.7698,0.2079,0.6967,0.6949,0.6121,0.8101,0.8657,0.2982,0.6925,0.5169,0.4573],[-0.2121,0.0304,0.0304,0.0304,0.0365,-0.0248,0.1072,0.1301,0.2644,0.1982,-0.3287,-0.3541,0.0775,0.3634,0.468,0.4025,0.6045,0.5767,0.3729,0.1875,0.5107,0.6296,0.0195,-0.324,0.1429,0.1171,0.5378,0.5454,0.5398,0.5192,0.5962,0.2722,0.424,0.3102,0.5723,0.525,0.5267,0.672,0.4434,0.527,-0.1828,0.5425,0.6185,0.2887,0.2809,0.408,-0.0425,0.2202,0.7137,0.5185,0.4121,0.0187,0.2559,0.4204,0.5434,0.8524,0.2496,0.0905,0.3432,0.7429,0.7228,0.7395,0.0557,0.5469,0.3609,0.2617,0.3085,0.2361,0.361,0.3385,0.394,0.2961,0.2761,0.1922,0.6334,0.4925,0.5035,0.5004,0.4271,0.4099,0.9114,0.7113,0.642,0.7167,0.4986,0.2042,0.7851,0.256,0.255,0.6667,0.6263,0.151,0.4184,0.3786,0.5862,0.5961,0.5162,0.3991,0.5565,0.3454,0.7934,0.3223,0.7815,0.8978,0.3051,0.3227,0.3326,0.2879,0.7232,0.8807,0.6771,0.7528,0.3878,0.3312,0.2476,0.5996,0.2713,0.1639,0.2251,-0.5467,0.2968],[-0.0431,0.0304,0.0304,0.035,0.0319,-0.0007,0.1454,-1.2457,-0.5737,0.3463,-0.6356,-0.3955,-0.5284,-0.0766,0.2932,0.2729,0.4334,0.5563,0.5868,0.4788,0.5078,0.4019,0.0094,0.5324,0.0178,-0.1446,0.199,0.0226,0.4653,0.3705,0.4075,0.2486,0.085,0.4959,0.3816,0.0167,0.6946,0.3768,0.6845,0.496,0.5304,0.248,-0.0018,0.3156,0.3019,0.0098,0.196,-0.0095,0.0794,0.2517,0.3333,0.0361,0.6344,0.0576,0.57,0.6299,0.1399,-0.028,0.7463,0.7567,0.5538,0.7585,0.5394,0.1274,0.3901,0.5914,0.5525,0.6963,0.6362,0.0551,0.7017,0.2966,0.2773,0.5792,0.7604,0.5563,0.5817,0.7302,0.6998,0.5674,0.806,0.3497,0.1835,0.3365,0.2983,0.7343,0.7281,0.8902,0.4121,0.2729,0.2906,0.6943,0.6118,0.7828,0.5604,0.248,0.2313,0.5151,0.2403,0.2019,0.3225,0.6083,0.7606,0.7197,0.2565,0.5288,0.6532,0.9202,0.7673,0.7025,0.2649,0.6894,0.1612,0.2987,0.6086,0.6502,0.2175,0.3029,0.8684,0.8863,0.7888],[0.0658,0.0297,0.0304,-0.0977,-0.0136,0.2101,0.3139,0.2798,0.2245,-0.3122,-0.2387,0.1996,-0.2793,0.4435,0.4769,0.525,0.6244,0.7228,0.7112,0.6037,0.1306,0.1448,0.6169,-0.3244,-0.1542,0.0322,0.0337,0.2598,0.6571,0.6358,0.62,0.0084,-0.2688,0.652,0.7135,0.4528,0.7948,0.3257,0.2331,-0.1395,0.5066,0.2629,0.1611,0.2843,0.3853,0.5862,0.6727,0.2478,0.4708,0.644,0.7015,0.7868,0.5983,0.44,0.6229,0.3223,0.2385,0.362,0.1743,0.6322,0.6073,0.2951,0.749,0.7507,0.8784,0.7375,0.8217,0.7465,0.6591,0.5934,0.4027,0.3002,0.8455,0.2239,0.7002,0.7779,0.0334,0.7976,0.8751,0.7735,0.8171,0.7954,0.8381,0.5808,0.5081,0.1346,0.7302,0.7678,0.7416,0.2062,0.555,0.1341,0.0674,0.4302,0.8972,0.7502,0.7806,0.9149,0.755,0.8132,0.8013,0.73,0.6903,0.7855,0.5867,0.6332,0.7097,0.7987,0.8514,0.6458,0.7151,0.6556,0.2887,0.9061,0.8207,0.935,0.6343,0.9066,0.8234,0.839,0.9128]],"rule":0.5845,"bestStep":[118,96,80,107,115]},"private":{"name":"복합 · 개별 ESS","steps":[0.0,0.44,0.88,1.31,1.75,2.19,2.63,3.07,3.51,3.95,4.39,4.82,5.26,5.7,6.14,6.58,7.02,7.45,7.9,8.33,8.77,9.21,9.65,10.08,10.53,10.96,11.4,11.84,12.28,12.72,13.16,13.59,14.04,14.47,14.91,15.35,15.79,16.23,16.67,17.1,17.54,17.98,18.42,18.86,19.3,19.74,20.18,20.61,21.05,21.49,21.93,22.37,22.81,23.24,23.69,24.12,24.56,25.0,25.44,25.87,26.32,26.75,27.19,27.63,28.07,28.51,28.95,29.38,29.82,30.26,30.7,31.14,31.58,32.02,32.46,32.89,33.33,33.77,34.21,34.65,35.09,35.52,35.97,36.4,36.84,37.28,37.72,38.16,38.6,39.03,39.48,39.91,40.35,40.79,41.23,41.66,42.11,42.54,42.98,43.42,43.86,44.3,44.74,45.17,45.61,46.05,46.49,46.93,47.37,47.81,48.25,48.68,49.12,49.56,50.0,50.44,50.88,51.31,51.76,52.19,52.63],"seeds":[[-0.1792,0.0089,0.0304,0.0023,0.0215,0.006,-0.0617,0.1455,0.164,0.4682,-0.1331,0.2797,0.3823,0.0656,0.3924,0.3957,0.2773,0.4655,0.3487,0.5571,0.3278,-0.2054,0.7003,0.5858,0.2693,0.0447,0.8371,0.3641,0.1735,0.2183,0.7457,0.2146,-0.2207,0.2326,0.2441,0.3138,0.496,0.2941,0.7821,0.8066,0.8188,0.8206,0.7921,0.8067,0.7015,0.7513,0.4655,0.8236,0.6714,0.7385,0.736,0.4138,0.7583,0.7729,0.2765,0.7078,0.7326,0.8354,0.2785,0.6989,0.7707,0.8686,0.6521,0.8067,0.94,0.9673,0.8115,0.7781,0.7733,0.8243,0.7608,0.4622,0.3712,0.7645,0.5466,0.2773,0.4074,0.4319,0.4021,0.3174,0.4143,0.3624,0.3264,0.4631,0.7093,0.8961,0.8902,0.5383,0.8082,0.2539,0.8352,0.7475,0.749,0.636,0.8562,0.3257,0.7829,0.7349,0.7045,0.7627,0.4918,0.5464,0.7411,0.7998,0.622,0.4473,0.4009,0.4622,0.4733,0.35,0.3661,0.3593,0.8073,0.4306,0.5054,0.4237,0.3617,0.4391,0.8358,0.4847,0.4516],[-0.1554,0.0262,0.027,0.0265,0.0306,0.0744,0.4445,0.5435,0.5269,-0.1535,0.0879,0.4728,0.4524,0.108,0.0344,0.2544,0.5303,0.591,0.6235,0.1497,0.7045,0.6491,0.1219,0.2282,0.1312,0.1126,-0.3721,0.2046,0.1907,0.3053,0.5389,0.2662,0.2769,0.2341,0.5618,0.6116,0.3999,0.5701,0.4072,0.7927,0.8443,0.4938,0.4836,0.4059,0.3816,0.3699,0.3469,-0.0979,0.6976,0.2638,0.3287,0.3971,0.647,0.8255,0.4845,0.3867,0.6982,0.7197,0.323,-0.1814,0.7337,0.885,0.7049,0.8515,0.8146,0.391,0.4396,0.7919,0.6888,0.6445,0.1384,0.228,0.3411,0.6958,0.7037,0.3275,0.3017,0.7533,0.3046,0.2032,0.698,0.8476,0.8238,0.6944,0.4242,0.4397,0.8058,0.5194,0.4513,0.8357,0.7116,0.3214,0.5706,0.5262,0.3222,0.3746,0.4796,0.4564,0.8842,0.8811,0.3719,0.8663,0.8139,0.7665,0.4781,0.8284,0.3114,0.6177,0.1728,0.8956,0.8804,0.6548,0.5038,0.4652,0.4611,0.7819,0.8694,0.837,0.3976,0.8329,0.8634],[-0.0012,0.0272,0.0295,-0.0047,0.006,0.1287,0.4851,-0.1899,0.3054,0.3817,0.2247,0.5419,0.6622,0.4782,0.4945,0.4355,0.4841,0.67,0.625,0.6521,0.3371,0.7377,0.4201,0.5762,0.623,0.8116,0.7961,0.3919,0.3669,0.4181,0.8471,0.7397,0.7344,0.7468,0.785,0.7257,0.2968,0.3195,0.3366,0.3781,0.3762,0.2709,0.3955,0.3721,0.4182,0.8372,0.509,0.477,0.8593,0.9009,0.4689,0.8633,0.755,0.4033,0.2954,0.9041,0.7559,0.8105,0.8064,0.7687,0.3607,0.8654,0.8349,0.538,0.4124,0.8947,0.4893,0.9403,0.8072,0.822,0.8761,0.3747,0.4536,0.4045,0.3669,0.9054,0.9204,0.4563,0.9009,0.4096,0.4684,0.9948,0.9383,0.5161,0.4803,0.904,0.8848,0.9726,0.9103,0.4889,0.9593,0.9723,0.9579,0.5171,0.9162,0.8999,0.3422,0.4438,0.4695,0.893,0.4268,0.7882,0.8544,0.9639,0.8659,0.7975,0.4811,0.8542,0.884,0.8113,0.5256,0.9374,0.9337,0.8749,0.4342,0.9563,0.8689,0.8532,0.9601,0.9479,0.9768],[-0.1332,-0.0916,0.0223,-0.0153,-0.0822,0.0243,0.2567,-0.275,0.0642,0.2322,0.0909,0.4362,0.4887,0.4184,0.3887,0.5051,0.2109,0.3275,0.4832,0.487,0.3139,0.4974,0.6951,0.4106,0.6544,0.6114,0.5133,0.6183,0.4048,0.2276,0.142,0.1933,0.2406,0.2005,0.6379,0.621,0.5716,0.6073,0.1636,0.7414,0.7511,0.8053,0.7188,0.7293,0.773,0.1827,0.7607,0.7155,0.6033,0.4653,0.6667,0.4879,0.6424,0.1482,0.4506,0.494,0.6853,0.3391,0.7876,0.7817,0.8262,0.7292,0.719,0.2333,0.341,0.2975,0.3544,0.5943,0.3533,0.5846,0.2535,0.6538,0.627,0.7439,0.2666,0.5807,0.3003,0.5264,0.2654,0.8647,0.6963,0.1029,0.1181,0.5704,0.1306,0.7412,0.8171,0.7022,0.6254,0.435,0.8797,0.8541,0.8162,0.3546,0.358,0.4863,0.9514,0.8534,0.8809,0.9437,0.3765,0.5442,0.4414,0.4821,0.4684,0.9363,0.9619,0.7943,0.3547,0.489,0.9345,0.7086,0.7409,-0.1383,0.9488,0.2576,0.5533,0.8072,0.269,0.6208,0.737],[-0.0604,0.0206,-0.0013,0.0068,0.033,0.039,0.2893,0.3482,-0.1778,0.372,0.4557,0.3116,0.507,0.5748,0.4588,0.6756,0.559,0.4754,0.5311,0.4979,0.5069,0.5288,0.747,0.5817,0.3354,0.4806,0.6808,0.7036,0.6048,0.6702,0.2488,0.2601,0.3071,0.3116,0.3382,0.6216,-0.2763,0.6888,0.3009,0.2651,-0.2212,0.8968,0.7143,0.2641,0.6716,0.5476,0.3193,0.1646,0.3839,0.7524,0.4162,0.6733,0.1722,0.613,0.1453,0.73,0.6503,0.7156,0.2758,0.1091,0.6595,0.2886,0.3943,0.7751,0.8814,0.6268,0.8355,0.849,0.8191,0.9107,0.7123,0.81,0.2933,0.1864,0.7983,0.7369,0.7317,0.7893,0.7605,0.7801,0.7913,0.8038,0.82,0.8135,0.9092,0.8108,0.8534,0.786,0.5055,0.4392,0.9603,0.886,0.9015,0.4037,0.3821,0.4919,0.3851,0.4741,0.3273,0.7295,0.3661,0.7331,0.7907,0.4833,0.2445,0.6278,0.832,0.8356,0.9176,0.9306,0.816,0.7775,0.8395,0.748,0.8606,0.8305,0.8856,0.884,0.8903,0.3751,0.2201]],"rule":0.5845,"bestStep":[65,109,81,106,90]},"delay":{"name":"작업 단독","steps":[0.0,0.44,0.88,1.31,1.75,2.19,2.63,3.07,3.51,3.95,4.39,4.82,5.26,5.7,6.14,6.58,7.02,7.45,7.9,8.33,8.77,9.21,9.65,10.08,10.53,10.96,11.4,11.84,12.28,12.72,13.16,13.59,14.04,14.47,14.91,15.35,15.79,16.23,16.67,17.1,17.54,17.98,18.42,18.86,19.3,19.74,20.18,20.61,21.05,21.49,21.93,22.37,22.81,23.24,23.69,24.12,24.56,25.0,25.44,25.87,26.32,26.75,27.19,27.63,28.07,28.51,28.95,29.38,29.82,30.26,30.7,31.14,31.58,32.02,32.46,32.89,33.33,33.77,34.21,34.65,35.09,35.52,35.97,36.4,36.84,37.28,37.72,38.16,38.6,39.03,39.48,39.91,40.35,40.79,41.23,41.66,42.11,42.54,42.98,43.42,43.86,44.3,44.74,45.17,45.61,46.05,46.49,46.93,47.37,47.81,48.25,48.68,49.12,49.56,50.0,50.44,50.88,51.31,51.76,52.19,52.63],"seeds":[[-0.8581,0.0304,0.0302,0.0305,0.1204,0.0495,0.0277,-0.0316,0.1134,0.1899,0.2451,0.529,0.5344,0.3702,0.4519,0.6992,0.2818,0.7236,0.7212,0.5503,0.5126,0.0159,0.4633,0.1734,0.0772,0.1067,0.0938,0.2399,0.509,0.209,0.5895,0.7105,0.6204,0.5116,0.5037,0.6176,0.7798,0.758,0.3885,0.3987,0.5786,0.7191,0.5992,0.7087,0.6149,0.7105,0.6843,0.2845,-0.2769,0.0405,0.0768,0.4666,-0.3159,0.0327,0.1581,0.245,0.4825,0.2367,0.6938,0.8301,0.6351,0.7332,0.6287,0.4502,0.8406,0.2948,0.3542,0.3996,0.0923,0.3685,0.3028,-0.5954,-0.028,-0.5922,0.3722,0.2269,0.3301,0.3839,0.3185,0.2759,0.6813,0.2651,0.3692,0.322,0.5801,0.6953,0.8566,0.7372,0.165,0.2736,0.7201,0.4595,0.3369,0.8674,-0.5148,0.6314,0.2532,-0.4693,0.5702,0.6575,0.4674,0.4665,0.8421,0.4041,0.9025,0.7319,0.6488,0.2542,0.6605,0.5641,0.0308,0.0136,0.727,0.7103,0.728,0.7063,0.2295,0.3628,0.5145,0.6744,0.6452],[0.152,0.0297,0.0358,0.01,0.0655,0.4133,0.5813,0.5118,0.1597,-0.2829,-0.2047,-0.1624,-0.1072,-0.0624,0.3045,0.4935,-0.0517,0.4101,0.6129,0.0211,-0.1614,0.0865,0.484,0.0287,0.5243,0.4233,0.1413,0.6541,0.665,-0.3553,0.5145,0.5103,0.703,0.4502,0.7697,0.6635,0.696,0.3587,0.5641,0.2745,0.6253,0.2827,0.7071,0.093,0.3236,0.5558,0.5845,0.2491,0.2369,0.4442,0.6805,0.6794,0.52,0.7821,0.6386,0.1021,0.6433,0.1434,0.6732,0.6186,0.6529,0.3493,0.8464,0.721,0.4897,0.6518,0.6779,0.6938,0.3775,0.3427,0.3749,0.3362,0.7225,0.6191,0.371,0.6016,0.5686,0.3622,0.7812,0.3959,0.3094,0.8278,0.4315,0.4107,0.419,0.9203,0.9178,0.3508,0.5011,0.3817,0.892,0.375,0.2851,0.1801,0.4077,0.5917,0.5733,0.7138,0.943,0.9211,0.7921,0.9738,0.6046,0.9461,0.9345,0.9396,0.7362,0.9077,0.9013,0.9605,0.8559,0.8759,0.9222,0.963,0.9373,0.9533,0.9232,1.004,0.9616,0.8731,0.7474],[-1.0835,0.0296,0.0296,0.0299,0.0314,0.1984,0.1901,0.0607,0.1185,-0.2306,-0.0105,-0.4788,0.3307,-0.2454,0.6171,-0.0157,0.7697,0.1888,0.6952,0.7701,0.2939,-0.052,0.5825,0.1915,0.0473,0.6263,0.6025,0.414,0.4635,0.4938,0.3986,-0.0097,0.5996,0.5063,0.513,0.476,0.0968,0.5446,0.4718,0.4862,0.4906,0.2557,0.718,0.4981,0.1455,0.6056,0.4749,0.653,0.8167,0.5481,0.6682,0.3111,0.3111,0.4452,0.5675,0.5709,0.2311,0.5768,0.5417,0.5909,0.783,0.6302,0.2839,0.412,-0.2563,0.5697,0.4301,0.8099,0.3443,0.1828,0.6278,0.463,0.5619,0.7438,-0.6988,0.5945,0.4097,0.7238,0.9602,0.3208,0.8616,0.6769,0.5949,0.5061,0.6732,0.1455,0.4212,0.3932,0.3303,0.0998,0.6286,0.7321,0.6837,0.9438,0.501,0.2604,0.8182,0.6913,0.6844,0.3164,0.3156,0.9865,0.7784,0.8976,0.5745,0.8561,0.5882,0.8313,0.541,0.378,0.3716,0.2934,0.2832,0.3255,0.3198,0.3647,0.8035,0.2927,0.4863,0.5264,0.4202],[-0.0049,0.0296,0.0296,-0.0112,0.0937,0.1959,-0.0741,0.3486,-0.0487,0.3998,0.0253,0.4481,0.6555,0.5158,0.2494,0.5917,0.6469,0.6147,0.582,0.6062,0.5509,0.2116,0.5596,0.2953,-0.0774,0.1919,0.6197,0.2493,0.1833,0.1151,0.0574,0.4856,-0.0034,0.2375,0.2416,0.346,0.3972,0.0603,0.7017,0.589,0.4276,0.7638,0.4694,0.0568,0.4243,-0.1901,0.4996,0.529,-0.0784,-0.4273,0.7315,0.5844,0.1993,0.1221,0.1643,0.1927,0.528,0.5864,0.7708,0.7643,0.557,0.3936,0.6114,0.2826,0.8403,0.7204,0.8497,0.8044,0.8035,0.6589,0.5694,0.5577,0.8796,0.332,0.7647,0.3107,0.2581,0.6797,0.7311,0.8259,0.305,0.8016,0.3651,-0.545,0.6834,0.4845,0.465,0.7363,0.912,0.4517,0.3809,0.4162,0.6486,-0.5317,0.3045,0.3013,-0.4726,-0.4434,-0.4911,0.2858,-0.4435,0.5442,0.8002,0.3778,0.7674,0.2377,0.8046,0.5628,0.4601,0.4382,0.3716,0.415,-0.399,0.861,0.6754,0.7349,0.5627,-0.5434,0.3319,0.7066,0.7287],[-0.0975,0.0296,0.0296,-0.0209,0.0302,0.3237,-0.0237,0.0448,-0.4477,0.0031,0.0888,0.1597,0.1137,0.2461,0.6235,0.3817,0.4889,0.1304,0.3952,0.417,0.2128,0.3768,0.106,0.3557,-0.0249,0.1432,0.3201,0.6494,0.0487,0.4095,0.5824,0.2495,0.1914,0.4081,0.7788,0.6752,0.5539,0.2426,0.6781,0.7967,0.2589,-0.068,-0.9368,0.6339,-0.0375,0.6411,0.7049,0.7362,0.1799,0.1706,0.0142,0.2553,0.068,0.315,-0.6822,0.4949,0.0264,0.6147,0.6328,0.7049,0.2909,0.6413,0.1058,0.3485,0.3613,0.1098,0.5435,0.4292,0.694,0.2127,0.1055,0.9957,0.4458,-0.459,0.3997,0.403,0.3804,0.4959,0.4146,0.2583,0.3189,0.4209,0.3129,0.658,0.8623,0.6648,0.7189,0.1076,0.5213,0.1496,0.5636,0.7946,0.4115,0.3915,0.1923,0.2779,0.71,0.0552,0.6675,0.2627,0.6777,0.7313,0.4266,0.1578,0.4281,0.2201,0.3014,0.3373,0.4147,0.3619,0.1783,0.1361,0.7897,0.8507,0.4853,0.0753,0.1616,0.4892,0.722,0.3648,0.6653]],"rule":0.5314,"bestStep":[104,117,101,88,71]},"ess":{"name":"ESS 단독","steps":[0.0,0.44,0.88,1.31,1.75,2.19,2.63,3.07,3.51,3.95,4.39,4.82,5.26,5.7,6.14,6.58,7.02,7.45,7.9,8.33,8.77,9.21,9.65,10.08,10.53,10.96,11.4,11.84,12.28,12.72,13.16,13.59,14.04,14.47,14.91,15.35,15.79,16.23,16.67,17.1,17.54,17.98,18.42,18.86,19.3,19.74,20.18,20.61,21.05,21.49,21.93,22.37,22.81,23.24,23.69,24.12,24.56,25.0,25.44,25.87,26.32,26.75,27.19,27.63,28.07,28.51,28.95,29.38,29.82,30.26,30.7,31.14,31.58,32.02,32.46,32.89,33.33,33.77,34.21,34.65,35.09,35.52,35.97,36.4,36.84,37.28,37.72,38.16,38.6,39.03,39.48,39.91,40.35,40.79,41.23,41.66,42.11,42.54,42.98,43.42,43.86,44.3,44.74,45.17,45.61,46.05,46.49,46.93,47.37,47.81,48.25,48.68,49.12,49.56,50.0,50.44,50.88,51.31,51.76,52.19,52.63],"seeds":[[-0.1017,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,-0.0027,0.0003,0.0012,0.0013,0.0006,-0.0017,0.0007,0.0007,0.0007,0.0007,-0.0004,0.0007,0.0007,0.0007,0.0007,-0.0002,-0.0,0.0007,0.0015,0.0007,0.0013,0.0015,0.0007,0.0007,0.0015,0.0007,0.0007,0.0013,0.0015,0.0058,0.0011,0.0007,0.0033,0.0082,0.0034,0.0013,0.0026,0.0009,0.0009,0.0015,0.0027,0.0015,0.0016,0.001,0.0016,0.0016,0.0043,0.0055,0.0029,0.0019,0.0063,0.0007,0.0007,0.0023,0.0026,0.0039,0.0025,0.0038,0.0062,0.0012,0.0099,0.0097,0.0071,0.0065,0.0088,0.0119,0.001,0.0036,0.0007,0.0008,0.0014,0.001,0.0022,0.0007,0.0007,0.0007,0.0008,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0012,0.0012,0.0002,0.0012,0.0012,0.0012,0.0011,0.0007,0.0005,0.0007,0.0011,0.0009,0.0014,0.001,0.0015,0.0029,0.0023,0.007,0.0164,0.0066,0.0033,0.0139,0.0012,0.0011,0.0011,0.0005,0.001,0.0007],[0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0002,-0.0002,0.0007,0.0013,0.0007,0.0007,0.0015,0.0005,0.0007,0.0007,0.0013,0.0007,0.0013,0.0007,0.0007,0.0007,0.0007,0.0007,0.001,0.0007,0.0007,0.0007,0.0017,0.0015,0.0007,0.0019,0.0015,0.0015,0.0015,0.0015,0.0015,0.0009,0.0032,0.0017,0.0015,0.0013,0.0025,0.0015,0.0009,0.0024,0.0042,0.0064,0.0015,0.0115,0.0061,-0.0004,0.0047,0.0099,0.0081,0.0076,0.0047,0.0034,0.0024,0.0057,0.0015,0.0011,0.0011,0.0007,0.0015,0.0011,0.0016,0.0015,0.0015,0.0007,0.001,0.0033,0.0028,0.0015,0.0024,0.0007,0.0007,0.0015,0.0015,0.0015,0.0023,0.0019,0.0062,0.0015,0.006,-0.0004,0.0015,0.0148,0.0019,0.0025,0.0017,0.0024,0.0028,0.0044,0.0027,0.0056,0.0015,0.001,0.0006,0.0011,0.001,0.0045,-0.0004,0.0013,-0.0008,0.0007,0.0007,0.0033,0.0034,0.0039,0.0016,0.0021,0.0015,0.0007,0.0009,0.0031,0.0012,0.0005],[0.0002,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0015,0.0007,0.0007,0.0007,0.001,0.0007,0.0007,0.0007,0.0007,0.0005,0.001,0.001,0.001,0.0006,0.0007,0.0007,0.001,0.0007,0.0015,0.0009,0.0022,0.0007,0.0017,0.0028,0.0015,0.002,0.0031,0.0017,0.0085,0.0012,0.0007,0.0015,0.0028,0.0025,0.0074,0.0076,0.0127,0.0195,0.0025,0.0124,0.008,0.0062,0.0101,0.0109,0.0135,0.0151,0.0136,0.0183,0.009,0.0109,0.0166,0.02,0.0081,0.0129,0.0082,0.0121,0.0126,0.0141,0.0128,0.0342,0.0104,0.0047,0.0105,0.003,0.0119,0.0047,0.006,0.0074,0.0073,0.0026,0.0,0.0255,0.0087,0.0154,0.0141,0.0173,0.0084,0.0119,0.013,0.0172,0.0339,0.0204,0.0335,0.0171,0.0082,0.0285,0.0304,0.0073,0.0361,0.0323,0.0398,0.031,0.025,0.0052,0.0095,0.0302,0.0225,0.0259,0.0083,0.0181,0.0238,0.0041,0.0097,0.0202,0.019,0.0295,0.0166,0.0082],[0.0,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0015,0.0007,0.001,0.0015,0.0015,0.0007,0.0015,0.001,0.0007,0.0007,0.0015,0.0022,0.0015,0.0014,0.0013,0.0015,0.0016,0.0015,0.0035,0.0041,0.0028,0.0016,0.0014,0.0016,0.0017,0.0084,0.0022,0.0031,0.0111,0.0102,0.0094,0.008,0.0122,0.0119,0.0103,0.0056,0.0053,0.0105,0.0135,0.0035,0.0062,0.0081,0.0027,0.0119,0.004,0.006,0.0081,0.0056,0.004,0.003,0.0038,0.003,0.0028,0.0067,0.0042,0.0064,0.0016,0.0033,0.0032,0.0069,0.0062,0.0055,0.0055,0.001,0.0042,0.005,0.0028,0.0114,0.0072,0.0097,0.0019,0.006,0.009,0.0166,0.0168,0.0065,0.011,0.0072,0.0063,0.0136,0.0063,0.0156,0.0028,0.0018,0.0032,0.0016,0.0029,0.0242,0.0129,0.0146,0.0065,0.0083,0.0035,0.0093,0.0037,0.0015,0.0041,0.004,0.002,0.0173,0.0041,0.0119,0.0065,0.0134,0.0043,0.005,0.0068],[0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0011,0.0007,0.0009,0.0015,0.0015,0.0015,0.0011,0.0013,0.0013,0.0013,0.0021,0.0004,0.0011,-0.0008,0.0003,0.0002,0.0003,-0.0011,0.0007,0.0001,-0.0,0.0007,0.0028,0.002,0.0009,0.0007,0.003,0.0005,0.0024,0.0002,0.002,0.0017,0.0007,0.0017,0.0046,0.0048,0.0043,0.0132,0.0064,0.0009,0.0039,0.0077,0.0072,0.0023,0.0136,0.0093,0.0051,0.0016,0.0027,0.0033,0.0016,0.0147,0.0093,0.0044,0.0037,0.0038,0.0039,-0.0018,0.0074,0.0007,0.0002,0.0007,0.0132,0.0086,0.0162,0.0219,0.0086,0.012,0.0006,0.0017,0.0059,0.0036,0.0138,0.0025,0.0061,0.0111,0.0075,0.0056,0.0012,0.0044,0.0029,0.0129,0.0171,0.0062,0.0007,0.0007,0.0007,0.001,0.002,0.0025,0.0025,0.0041,0.001,0.0015,0.0015,0.0038,0.0038,0.0007,0.0014,0.0055,0.0223,0.0009,0.0147,0.0007,0.001,0.0023,0.0007,0.0042,0.001,0.001,0.0258,0.0199,0.0106]],"rule":0.0174,"bestStep":[111,90,103,101,118]}};
+const SEEDC = ["#b0323d", "#d9822b", "#2b7b57", "#7a5ea8", "#3d9db3"];
+add(6, "lcseed", "학습 곡선: 정책·seed별로 보기", `정책과 seed를 골라 보기 · 음영 = seed 0–4 <em>평균 ± 1 표준편차</em> · 선 = 고른 seed · ● = 그 seed의 검증 최고 체크포인트 (최종 모델로 사용)`, `
+  <div class="grid2"><div class="side neutral"><div class="lbl"><span id="lsT"></span><span class="num" id="lsS"></span></div><div class="body" id="lsC"></div></div>
+  <div style="display:grid;gap:10px"><div class="box" style="gap:10px"><div id="lsP"></div><div id="lsD"></div></div>
+  <div class="stat"><b id="lsB"></b><span id="lsBl"></span><small id="lsBs"></small></div>
+  <div class="box line"><h3>읽는 법</h3><ul><li>학습 중 6개월(4,368 step)마다 검증 구간(2014 상반기) 순절감률을 계산 · seed당 526,320 step</li><li>학습 후반에도 seed마다 오르내려 한 값으로 수렴하지 않음 → 마지막이 아니라 검증 운영비가 가장 낮은 체크포인트(●)를 사용</li><li>점선 = 같은 조건의 규칙 기반 · 결과: ess_runs/v3_final, v3_private의 validation_seed_*.csv</li></ul></div></div></div>`, async () => {
+  const keys = ["dynamic", "equal", "private", "delay", "ess"];
+  let pk = "dynamic", sel = -1;
+  const W = 660, H = 340, L = 54, R = 14, T = 16, B = 34;
+  function draw() {
+    const d = LC[pk], n = d.steps.length, all = d.seeds.flat().concat([d.rule]);
+    const mn = Math.min(...all), mx = Math.max(...all), pad = (mx - mn) * 0.08, lo = mn - pad, hi = mx + pad;
+    const x = (i) => L + i * (W - L - R) / (n - 1), y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    const s = svg(W, H, "학습 곡선"), span = hi - lo, st = span > 1.2 ? 0.5 : span > 0.5 ? 0.2 : span > 0.15 ? 0.05 : 0.01, dg = st >= 0.5 ? 1 : 2;
+    for (let k = Math.ceil(lo / st); k * st <= hi; k++) { const t = k * st; el("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), stroke: Math.abs(t) < 1e-9 ? K.muted : K.line }, s); tx(s, L - 6, y(t) + 4, t.toFixed(dg), { "text-anchor": "end" }); }
+    [0, 0.25, 0.5, 0.75, 1].forEach((f) => { const i = Math.round(f * (n - 1)); tx(s, x(i), H - 10, `${Math.round(d.steps[i])}만 step`, { "text-anchor": "middle" }); });
+    const m = d.steps.map((_, i) => mean(d.seeds.map((q) => q[i]))), sd = d.steps.map((_, i) => sdv(d.seeds.map((q) => q[i])));
+    const up = m.map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v + sd[i])}`).join(" "), dn = m.map((v, i) => `L${x(i)},${y(v - sd[i])}`).reverse().join(" ");
+    const band = el("path", { d: up + " " + dn + " Z", fill: K.navySoft, opacity: 0 }, s);
+    el("line", { x1: L, x2: W - R, y1: y(d.rule), y2: y(d.rule), stroke: K.ink, "stroke-dasharray": "5 4" }, s);
+    tx(s, L + 6, y(d.rule) - 6, `규칙 기반 ${d.rule.toFixed(3)}%`, { style: "fill:" + K.ink + ";font-weight:600" });
+    const line = (arr, at) => el("path", Object.assign({ d: arr.map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v)}`).join(" "), fill: "none", "stroke-linejoin": "round" }, at), s);
+    const many = sel === 5, ids = many ? [0, 1, 2, 3, 4] : sel >= 0 ? [sel] : [];
+    const ml = line(m, { stroke: K.navy, "stroke-width": ids.length ? 2 : 2.8, opacity: ids.length ? .55 : 1 });
+    const sl = ids.map((j) => line(d.seeds[j], { stroke: many ? SEEDC[j] : K.red, "stroke-width": many ? 1.5 : 2.2 }));
+    const dots = ids.map((j) => { const b = d.bestStep[j]; return el("circle", { cx: x(b), cy: y(d.seeds[j][b]), r: 5.5, fill: many ? SEEDC[j] : K.red, stroke: "#fff", "stroke-width": 1.5, opacity: 0 }, s); });
+    let lab = null;
+    if (ids.length === 1) { const j = ids[0], b = d.bestStep[j]; lab = tx(s, Math.min(x(b), W - R - 120), y(d.seeds[j][b]) - 12, `최고 ${d.seeds[j][b].toFixed(3)}% · ${Math.round(d.steps[b])}만 step`, { style: "fill:" + K.red + ";font-weight:700", opacity: 0 }); }
+    $("lsC").innerHTML = ""; $("lsC").appendChild(s);
+    $("lsC").insertAdjacentHTML("beforeend", legend([[K.navy, "seed 평균"], [K.navySoft, "± 1 표준편차"], ...(many ? SEEDC.map((c, j) => [c, `seed ${j}`]) : ids.map((j) => [K.red, `seed ${j}`]))]));
+    return { band, paths: [ml, ...sl], dots, lab };
+  }
+  async function render() {
+    const d = LC[pk], best = d.seeds.map((q, j) => q[d.bestStep[j]]), last = d.seeds.map((q) => q[q.length - 1]);
+    $("lsT").textContent = `${d.name} · 검증 순절감률 (%)`; $("lsS").textContent = sel === 5 ? "seed 0–4" : sel >= 0 ? `seed ${sel}` : "평균 ± 표준편차";
+    if (sel >= 0 && sel < 5) { const b = d.bestStep[sel]; $("lsB").textContent = `${best[sel].toFixed(3)}%`; $("lsBl").textContent = `seed ${sel}의 최고 체크포인트`; $("lsBs").textContent = `${fmt(d.steps[b] * 1e4)} step에서 선택 · 마지막 체크포인트 ${last[sel].toFixed(3)}% · seed 평균 최고 ${mean(best).toFixed(3)} ± ${sdv(best).toFixed(3)}%`; }
+    else { $("lsB").textContent = `${mean(best).toFixed(3)} ± ${sdv(best).toFixed(3)}%`; $("lsBl").textContent = "seed별 최고 체크포인트 (평균 ± 표준편차)"; $("lsBs").textContent = `마지막 체크포인트 ${mean(last).toFixed(3)} ± ${sdv(last).toFixed(3)}% · 규칙 기반 ${d.rule.toFixed(3)}%`; }
+    const g = draw();
+    g.paths.forEach((p) => { const len = p.getTotalLength(); p.setAttribute("stroke-dasharray", len); p.setAttribute("stroke-dashoffset", len); });
+    await tween(1200, (t) => { g.band.setAttribute("opacity", 0.55 * t); g.paths.forEach((p) => p.setAttribute("stroke-dashoffset", p.getTotalLength() * (1 - t))); });
+    g.paths.forEach((p) => p.removeAttribute("stroke-dasharray"));
+    await tween(300, (t) => { g.dots.forEach((c) => c.setAttribute("opacity", t)); if (g.lab) g.lab.setAttribute("opacity", t); });
+  }
+  toggles($("lsP"), keys.map((k) => LC[k].name), 0, async (i) => { pk = keys[i]; await render(); }, "정책:");
+  toggles($("lsD"), ["평균 ± 표준편차", "seed 0", "seed 1", "seed 2", "seed 3", "seed 4", "전체 seed"], 0, async (i) => { sel = i === 0 ? -1 : i === 6 ? 5 : i - 1; await render(); }, "seed:");
+  await render();
+});
+
+// ── 윗부분 결론 박스: 발표 자료와 같은 개조식
+{ const KEY = {"summary": "DQN 복합 제어가 <em>규칙 기반·최적화보다 높은 절감</em> · 절감의 대부분은 작업 이동 · 공장별 절감액은 샤플리값으로 정산", "carry": "공장 C 1월 15일 16시 피크 한 번(<em>20,780kW</em>) → 이후 12개월 기본요금 <em>1억 8,302만 원</em> 증가", "rq": "선행연구 세 갈래 통합 → 다수 공장 작업 이동 + 공유 ESS를 하나의 강화학습 문제로 · 연구 질문 3개", "system": "부하 예측(LightGBM) → 강화학습 제어(작업 이동·ESS) → 실제 요금 규칙으로 정산·비교", "tariff": "요금 규칙 그대로 구현 · 무제어 요금 <em>102.77억 원</em>, 원본 계산과 1원 단위 일치", "params": "ESS·작업 조건은 문헌 근거 · ESS 용량 절반·2배에도 결론 동일 <em>(2.23–2.34%)</em>", "forecast": "평소 예측 MAPE 3.2–6.8% · 급등 시간(1월 15일 16시)은 <em>2,110kW(14%) 과소예측</em> → 실패의 씨앗", "mdp": "상태 57개 · 행동 40개 · 피크 증가 비용 <em>가중치 7</em>로 12개월 이월 효과 반영", "step": "같은 상태·같은 DQN 행동, shield만 다름 · 기존은 실행 통과 <em>20,780kW</em> vs 예측 여유는 연기 <em>14,694kW</em>", "algo": "Dueling Double DQN + Peak Shield · 위반 페널티 λ <em>0.1</em> (검증 구간 선택) · 학습 중 위반 시도 <em>272 → 152회/월</em>", "design": "세 연구 질문 · 같은 평가 구간(2014 하반기) · 같은 지표 · 같은 요금 모델로 비교", "first": "DQN 5개 seed 모두 규칙 기반(0.804%) 초과 · 새 피크로 <em>기본요금 1,500–3,300만 원 증가</em>", "cause": "원인: <em>미룬 작업의 한 시간 몰림 실행</em> (그 시간 ESS 충전 0) · 병목: <em>부하 예측 오차</em>", "replay": "1월 15일 공장 C 24시간 · <em>16시 한 시간만</em> 기존 shield가 하한 초과 → 1–6월 기본요금 <em>6,379만 원</em> 증가", "fix": "shield 판단에 예측 과소오차 90% 분위 여유 추가 (A 6.8 · B 3.6 · C 8.0%) → <em>순절감률 상승 · 기본요금 증가 → 감소</em>", "final": "최종 DQN 6개월 요금 <em>1.13–1.16% (1.16–1.20억 원)</em> 절감 · 규칙 기반보다 3,300–3,700만 원 추가 절감", "carryout": "평가 기간 밖 이월 기본요금 반영 시 기존 shield <em>음수(−1.25 – −1.93%)</em> · 예측 여유 shield <em>0.85–1.08%</em> > 규칙 0.22%", "constraint": "실제 SoC·출력 위반 0회 · 위반 시도(환경이 제한한 요청)는 페널티 0.1로 <em>약 절반</em> 감소", "rq1": "개별 1.137% vs 공유 고정 1.164 · 동적 1.125% → 차이 <em>0.03%p 이내</em> · 공유 우위 미확인", "rq1b": "유연부하 10% 이상 → <em>공유 ESS 추가 이득 소멸</em> (작업 이동만으로 기본요금 하한 도달)", "rq2": "복합 ≈ 작업 단독 · <em>완전정보 최적해에서도 ESS 추가분 0.07%p</em> → 학습 실패가 아닌 요금 구조 때문", "shapley": "공유 시 계량 정산이 A에 쏠림 (혼자보다 +2,324만 원) → 기여도 기준 <em>샤플리값</em>으로 정산 · A가 2,260만 원을 C·B에 이전", "econ": "공유 ESS 설치비 약 9.2억 원 · <em>약 4.1년에 회수</em> (하반기 성과 반복 가정) · 분담 비율만으로 세 공장 모두 만족은 불가", "robust": "9개 중 8개 조건 규칙 초과 · <em>예측 오차 1.5배에서 모든 DQN이 규칙 미만</em>", "robust4": "확률적 shield · 재학습 없이 <em>예측 오차 1.5배 포함 9개 조건 모두</em> 규칙 기반 초과 (seed 평균)", "robust2": "점 예측 × 고정 여유 대신 <em>이번 시간 부하의 90% 분위 직접 예측</em>으로 shield 판단", "robust3": "개발 중 두 빈틈 보완 · 근거: <em>요금 규칙(약관 제68조)·검증 구간</em>", "discussion": "절감의 대부분은 작업 이동 · 제어 성능은 <em>예측 오차 반영 방식</em>이 좌우", "conclusion": "강화학습 복합 제어가 <em>규칙 기반·최적화보다 효과적</em> · 공유 ESS는 개별과 대등 → 도입은 정산·설비비로 판단", "table": "예측 여유 shield는 네 정책 모두 기존 shield보다 높음 (평가 구간) · <em>두 구간 모두 규칙 기반보다 높음</em>", "learning": "학습이 진행될수록 검증 순절감률 상승, 규칙 기반(0.656%) 초과 · 최고 체크포인트 <em>0.942 ± 0.018%</em>", "action": "출력 세분화·지연 단계: 검증에서만 소폭 상승 · <em>평가 구간에서 재현 안 됨, 배분 학습은 두 구간 모두 하락</em> → 기존 행동 40개 유지", "sens": "상한 절감률은 <em>작업 이동 범위(지연·유연부하)에 가장 민감</em> · 열화 단가는 ESS 사용량만 크게 변화", "ddpg": "DDPG: 요청 출력이 거의 매시간 한도로 잘려 ESS 사실상 미사용 · <em>앙상블도 D3QN보다 낮음</em> → 이산 행동 DQN 채택", "outlier": "전처리 정책 48개 모두 검증 오차가 원본보다 큼 → 제어용 예측은 <em>원본 데이터 유지</em>"};
+  S.forEach((x) => { if (KEY[x.id]) x.key = KEY[x.id]; }); }
+// ── 약어 풀네임: 처음 나오는 장면 하단에 작은 회색 글씨
+{ const ABBR = {"summary": "ESS: Energy Storage System · DQN: Deep Q-Network · MILP: Mixed-Integer Linear Programming · DDPG: Deep Deterministic Policy Gradient · RQ: Research Question", "system": "LightGBM: Light Gradient Boosting Machine", "tariff": "SoC: State of Charge", "params": "PCS: Power Conversion System", "forecast": "RMSE: Root Mean Square Error · MAPE: Mean Absolute Percentage Error", "mdp": "MDP: Markov Decision Process", "econ": "NPV: Net Present Value · PMS: Power Management System", "outlier": "IQR: Interquartile Range · G-ESD: Generalized Extreme Studentized Deviate · STL: Seasonal-Trend decomposition using LOESS"};
+  S.forEach((x) => { if (ABBR[x.id]) x.html += `<p class="note abbr">약어  ${ABBR[x.id]}</p>`; }); }
+// ── 장면 순서 (발표 자료와 같은 흐름)
+{
+  const ORDER = ["title", "agenda", "summary", "carry", "rq", "system", "tariff", "params", "forecast", "mdp", "step", "algo", "design",
+    "first", "cause", "replay", "fix", "final", "carryout", "constraint", "rq1", "rq1b", "rq2", "shapley", "econ", "robust", "robust4",
+    "discussion", "conclusion", "refs", "learning", "lcseed", "table", "robust2", "robust3", "outlier", "ddpg", "action", "sens"];
+  const miss = S.filter((x) => !ORDER.includes(x.id)).map((x) => x.id);
+  if (miss.length) console.warn("순서에 없는 장면", miss);
+  S.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
+}
+
+// ── 장면 이동
+let idx = 0;
+const sceneEl = $("scene"), stageEl = $("stage"), chapEl = $("chapters");
+function buildChapters() {
+  chapEl.innerHTML = CH.map((c, ci) => { const n = S.filter((s) => s.ch === ci).length; return `<button type="button" class="chap" data-ch="${ci}" style="--n:${n}" aria-label="${c.name}로 이동"><span class="segs">${S.map((s, i) => (s.ch === ci ? `<i data-i="${i}"></i>` : "")).join("")}</span><small>${c.n ? c.n + ". " : ""}${c.name}</small></button>`; }).join("");
+  chapEl.onclick = (e) => { const b = e.target.closest(".chap"); if (b) go(S.findIndex((s) => s.ch === +b.dataset.ch)); };
+}
+function show(i, dir) {
+  token++;
+  idx = Math.max(0, Math.min(S.length - 1, i));
+  const s = S[idx], c = CH[s.ch];
+  sceneEl.className = "scene" + (dir > 0 ? " in" : dir < 0 ? " in-back" : "");
+  void sceneEl.offsetWidth;
+  const chip = s.ch === 0 ? "" : `<span class="chip">${c.n === "A" ? "부록" : `${c.n}. ${c.name}`}</span>`;
+  sceneEl.innerHTML = (s.title ? `<div class="head">${chip}<h1>${s.title}</h1>${s.play && s.ch ? '<button type="button" class="replay-btn" id="rp">↻ 다시 보기</button>' : ""}</div>` : "") + (s.key ? `<div class="key">${s.key}</div>` : "") + s.html;
+  stageEl.scrollTop = 0;
+  if (s.play) s.play();
+  const rp = $("rp"); if (rp) rp.onclick = () => show(idx, 0);
+  chapEl.querySelectorAll("i").forEach((d) => { const k = +d.dataset.i; d.className = k === idx ? "cur" : k < idx ? "done" : ""; });
+  chapEl.querySelectorAll(".chap").forEach((b) => b.classList.toggle("cur", +b.dataset.ch === s.ch));
+  $("prev").disabled = idx === 0; $("next").disabled = idx === S.length - 1;
+  if (location.hash.slice(1) !== s.id) history.replaceState(null, "", "#" + s.id);
+}
+function go(i) { if (i < 0 || i >= S.length || i === idx) return; show(i, i > idx ? 1 : -1); }
+$("prev").onclick = () => go(idx - 1); $("next").onclick = () => go(idx + 1);
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest && e.target.closest("input, select, textarea")) return;
+  if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); go(idx + 1); }
+  if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); go(idx - 1); }
+});
+window.addEventListener("hashchange", () => { const i = S.findIndex((s) => s.id === location.hash.slice(1)); if (i >= 0 && i !== idx) go(i); });
+buildChapters();
+const start = S.findIndex((s) => s.id === location.hash.slice(1));
+show(start >= 0 ? start : 0, 0);
+</script>
+
+</body></html>
